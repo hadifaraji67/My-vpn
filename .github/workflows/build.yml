@@ -44,20 +44,12 @@ jobs:
           sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0" > /dev/null 2>&1 || true
 
       - name: Download libv2ray.aar
-        run: |
-          mkdir -p app/libs
-          curl -sL https://api.github.com/repos/2dust/AndroidLibXrayLite/releases/latest -o /tmp/release.json
-          AAR_URL=$(grep -o '"browser_download_url":"[^"]*\.aar"' /tmp/release.json | head -n 1 | cut -d '"' -f 4)
-          if [ -z "$AAR_URL" ]; then
-            ZIP_URL=$(grep -o '"browser_download_url":"[^"]*\.zip"' /tmp/release.json | head -n 1 | cut -d '"' -f 4)
-            curl -sL -o /tmp/libv2ray.zip "$ZIP_URL"
-            unzip -oq /tmp/libv2ray.zip -d /tmp/libv2ray_out
-            AAR_URL=$(find /tmp/libv2ray_out -name 'libv2ray.aar' | head -n 1)
-            cp "$AAR_URL" app/libs/libv2ray.aar
-          else
-            curl -sL -o app/libs/libv2ray.aar "$AAR_URL"
-          fi
-          ls -lh app/libs/libv2ray.aar
+        uses: robinraju/release-downloader@v1.13
+        with:
+          repository: '2dust/AndroidLibXrayLite'
+          tag: 'v26.11.9'
+          fileName: 'libv2ray.aar'
+          out-file-path: 'app/libs/'
 
       - name: Download geoip/geosite assets
         run: |
