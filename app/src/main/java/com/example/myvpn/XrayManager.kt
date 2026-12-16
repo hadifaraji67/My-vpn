@@ -18,7 +18,6 @@ object XrayManager {
                     isRunning = false
                 }
             }.start()
-
             isRunning = true
             onResult(true, "هسته روشن شد روی SOCKS5 127.0.0.1:10808")
         } catch (e: Exception) {
