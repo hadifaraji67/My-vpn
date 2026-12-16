@@ -32,6 +32,13 @@ jobs:
         with:
           gradle-version: '8.7'
 
+      - name: Download AndroidLibXrayLite AAR
+        run: |
+          mkdir -p app/libs
+          # استفاده از آخرین نسخه انتشار یافته
+          curl -L -o app/libs/libv2ray.aar "https://github.com/2dust/AndroidLibXrayLite/releases/latest/download/libv2ray.aar"
+          ls -la app/libs/libv2ray.aar
+
       - name: Accept Android SDK Licenses
         run: |
           mkdir -p "$ANDROID_HOME/licenses"

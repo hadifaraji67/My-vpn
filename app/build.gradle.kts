@@ -34,6 +34,13 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+
+    // اضافه کردن این بخش برای شناسایی AAR
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
 }
 
 dependencies {
@@ -41,5 +48,7 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("com.google.android.material:material:1.12.0")
     implementation("androidx.constraintlayout:constraintlayout:2.1.4")
-    implementation("com.github.2dust.AndroidLibXrayLite:libv2ray:1.8.24")
+
+    // استفاده از فایل AAR محلی به جای JitPack
+    implementation(files("libs/libv2ray.aar"))
 }
