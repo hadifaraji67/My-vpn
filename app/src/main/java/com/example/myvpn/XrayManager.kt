@@ -1,12 +1,6 @@
 package com.example.myvpn
 
-import libv2ray.CoreController
-import libv2ray.V2RayPoint
-
 object XrayManager {
-    private var v2rayPoint: V2RayPoint? = null
-    private var coreController: CoreController? = null
-
     @Volatile
     var isRunning: Boolean = false
         private set
@@ -17,15 +11,9 @@ object XrayManager {
                 onResult(true, "هسته از قبل روشن است")
                 return
             }
-            val holder = arrayOfNulls<V2RayPoint>(1)
-            coreController = CoreWrapper.createController(holder)
-            val point = CoreWrapper.createPoint(coreController!!, configJson)
-            holder[0] = point
-            v2rayPoint = point
-
             Thread {
                 try {
-                    CoreWrapper.runPoint(point)
+                    CoreWrapper.startCore(configJson)
                 } catch (e: Exception) {
                     isRunning = false
                 }
@@ -40,10 +28,7 @@ object XrayManager {
     }
 
     fun stop() {
-        runCatching { v2rayPoint?.let { CoreWrapper.stopPoint(it) } }
-        runCatching { coreController?.shutdown() }
-        v2rayPoint = null
-        coreController = null
+        runCatching { CoreWrapper.stopCore() }
         isRunning = false
     }
 }

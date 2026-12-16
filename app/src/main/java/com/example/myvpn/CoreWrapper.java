@@ -5,34 +5,43 @@ import libv2ray.Libv2ray;
 import libv2ray.V2RayPoint;
 
 public class CoreWrapper {
-    public static CoreController createController(final V2RayPoint[] holder) {
-        return Libv2ray.newCoreController(new CoreController.StdIQ() {
+    private static V2RayPoint currentPoint;
+    private static CoreController controller;
+
+    public static V2RayPoint startCore(String configJson) {
+        controller = Libv2ray.newCoreController(new CoreController.StdIQ() {
             @Override
             public boolean getIsRunning() {
-                return holder[0] != null && holder[0].isRunning;
+                return currentPoint != null && currentPoint.isRunning();
             }
 
             @Override
             public V2RayPoint[] getV2rayPoints() {
-                if (holder[0] == null) return new V2RayPoint[0];
-                return new V2RayPoint[]{ holder[0] };
+                if (currentPoint == null) return new V2RayPoint[0];
+                return new V2RayPoint[]{ currentPoint };
             }
         });
+
+        currentPoint = Libv2ray.newV2RayPoint(controller, configJson);
+        currentPoint.setDomainName("localhost");
+        Libv2ray.runLoop(currentPoint, true);
+        return currentPoint;
     }
 
-    public static V2RayPoint createPoint(CoreController controller, String configJson) {
-        V2RayPoint point = Libv2ray.newV2RayPoint(controller, configJson);
-        point.domainName = "localhost";
-        return point;
-    }
+    public static void stopCore() {
+        try {
+            if (currentPoint != null) {
+                Libv2ray.stopLoop(currentPoint);
+            }
+        } catch (Exception ignored) {}
 
-    public static void runPoint(V2RayPoint point) {
-        Libv2ray.runLoop(point, true);
-    }
+        try {
+            if (controller != null) {
+                controller.shutdown();
+            }
+        } catch (Exception ignored) {}
 
-    public static void stopPoint(V2RayPoint point) {
-        if (point != null) {
-            Libv2ray.stopLoop(point);
-        }
+        currentPoint = null;
+        controller = null;
     }
 }
