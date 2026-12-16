@@ -18,7 +18,7 @@ object XrayManager {
                 return
             }
             val holder = arrayOfNulls<V2RayPoint>(1)
-            coreController = CoreWrapper.createController(holder as Array<V2RayPoint?>).let { it }
+            coreController = CoreWrapper.createController(holder)
             val point = CoreWrapper.createPoint(coreController!!, configJson)
             holder[0] = point
             v2rayPoint = point

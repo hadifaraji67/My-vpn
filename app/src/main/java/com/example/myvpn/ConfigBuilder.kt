@@ -12,7 +12,6 @@ object ConfigBuilder {
         val link = if (raw.startsWith("vless://") || raw.startsWith("vmess://") || raw.startsWith("trojan://")) {
             raw
         } else {
-            // اگر لینک اشتراک Base64 باشد
             val decoded = try {
                 String(Base64.decode(raw, Base64.DEFAULT))
             } catch (e: Exception) {
@@ -156,10 +155,8 @@ object ConfigBuilder {
     ): String {
         val root = JSONObject()
 
-        // لاگ
         root.put("log", JSONObject().apply { put("loglevel", "warning") })
 
-        // DNS تمیز برای ایران
         root.put("dns", JSONObject().apply {
             put("servers", JSONArray().apply {
                 put("1.1.1.1")
@@ -167,7 +164,6 @@ object ConfigBuilder {
             })
         })
 
-        // ورودی SOCKS محلی
         root.put("inbounds", JSONArray().apply {
             put(JSONObject().apply {
                 put("port", 10808)
@@ -185,7 +181,6 @@ object ConfigBuilder {
             })
         })
 
-        // خروجی‌ها: پروکسی + مستقیم + بلاک
         val proxyOutbound = JSONObject().apply {
             put("tag", "proxy")
             put("protocol", outboundProtocol)
@@ -220,11 +215,9 @@ object ConfigBuilder {
             put(blockOutbound)
         })
 
-        // مسیریابی: سایت‌های ایرانی مستقیم، بقیه از تونل
         root.put("routing", JSONObject().apply {
             put("domainStrategy", "IPIfNonMatch")
             put("rules", JSONArray().apply {
-                // دامنه‌های .ir مستقیم
                 put(JSONObject().apply {
                     put("type", "field")
                     put("domain", JSONArray().apply {
@@ -233,7 +226,6 @@ object ConfigBuilder {
                     })
                     put("outboundTag", "direct")
                 })
-                // IPهای خصوصی مستقیم
                 put(JSONObject().apply {
                     put("type", "field")
                     put("ip", JSONArray().apply {
