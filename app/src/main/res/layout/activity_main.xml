@@ -19,14 +19,22 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginTop="16dp"
+        android:gravity="center"
         android:text="آماده"
         android:textSize="16sp" />
 
     <Button
-        android:id="@+id/testButton"
+        android:id="@+id/startCoreButton"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginTop="24dp"
-        android:text="تست" />
+        android:text="روشن کردن هسته Xray" />
+
+    <Button
+        android:id="@+id/stopCoreButton"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:text="خاموش کردن هسته" />
 
 </LinearLayout>

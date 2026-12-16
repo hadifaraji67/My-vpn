@@ -7,15 +7,33 @@ import androidx.appcompat.app.AppCompatActivity
 
 class MainActivity : AppCompatActivity() {
 
+    private lateinit var status: TextView
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
-        val status = findViewById<TextView>(R.id.statusText)
-        val btn = findViewById<Button>(R.id.testButton)
+        status = findViewById(R.id.statusText)
+        val btnStart = findViewById<Button>(R.id.startCoreButton)
+        val btnStop = findViewById<Button>(R.id.stopCoreButton)
 
-        btn.setOnClickListener {
-            status.text = "دکمه کار کرد ✅ (این تست اولیه است)"
+        btnStart.setOnClickListener {
+            status.text = "در حال شروع هسته..."
+            XrayManager.start(XrayManager.sampleConfig) { ok, msg ->
+                runOnUiThread {
+                    status.text = if (ok) "هسته روشن شد ✅\n$msg" else "خطا ❌\n$msg"
+                }
+            }
         }
+
+        btnStop.setOnClickListener {
+            XrayManager.stop()
+            status.text = "هسته خاموش شد"
+        }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        XrayManager.stop()
     }
 }
