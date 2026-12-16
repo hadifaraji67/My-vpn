@@ -27,17 +27,22 @@ class MainActivity : AppCompatActivity() {
                 status.text = "لطفاً لینک VLESS یا VMess یا لینک اشتراک را وارد کنید"
                 return@setOnClickListener
             }
-            status.text = "در حال ساخت کانفیگ..."
-            try {
-                val config = ConfigBuilder.parseLinkOrSub(raw, fragCheck.isChecked)
-                XrayManager.start(this, config) { ok, msg ->
+            status.text = "در حال دریافت و ساخت کانفیگ..."
+            Thread {
+                try {
+                    val config = ConfigBuilder.parseLinkOrSub(raw, fragCheck.isChecked)
+                    runOnUiThread { status.text = "هسته در حال روشن شدن..." }
+                    XrayManager.start(this, config) { ok, msg ->
+                        runOnUiThread {
+                            status.text = if (ok) "هسته روشن شد ✅\n$msg" else "خطا ❌\n$msg"
+                        }
+                    }
+                } catch (e: Exception) {
                     runOnUiThread {
-                        status.text = if (ok) "هسته روشن شد ✅\n$msg" else "خطا ❌\n$msg"
+                        status.text = "خطا در لینک ❌\n${e.message}"
                     }
                 }
-            } catch (e: Exception) {
-                status.text = "خطا در لینک ❌\n${e.message}"
-            }
+            }.start()
         }
 
         btnStop.setOnClickListener {

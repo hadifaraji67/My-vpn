@@ -19,10 +19,12 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="16dp"
-        android:hint="لینک vless:// یا vmess:// یا لینک اشتراک Base64"
+        android:hint="لینک vless:// یا vmess:// یا لینک اشتراک https://"
         android:inputType="textUri"
         android:minLines="3"
-        android:gravity="top" />
+        android:gravity="top|start"
+        android:layoutDirection="ltr"
+        android:textDirection="ltr" />
 
     <CheckBox
         android:id="@+id/fragmentCheck"

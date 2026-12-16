@@ -4,24 +4,64 @@ import android.net.Uri
 import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
+import java.net.URL
 
 object ConfigBuilder {
 
-    fun parseLinkOrSub(input: String, fragmentEnabled: Boolean = true): String {
-        val raw = input.trim()
-        val link = if (raw.startsWith("vless://") || raw.startsWith("vmess://") || raw.startsWith("trojan://")) {
-            raw
-        } else {
-            val decoded = try {
-                String(Base64.decode(raw, Base64.DEFAULT))
-            } catch (e: Exception) {
-                raw
-            }
-            decoded.lines().firstOrNull {
-                it.startsWith("vless://") || it.startsWith("vmess://") || it.startsWith("trojan://")
-            } ?: throw IllegalArgumentException("لینک معتبر VLESS/VMess پیدا نشد")
+    // دانلود لینک اشتراک (در صورت HTTP بودن) و پیدا کردن اولین نود VLESS/VMess معتبر
+    fun resolveInputToLink(rawInput: String): String {
+        var text = rawInput.trim()
+
+        // اگر لینک http/https است، محتوای اشتراک را دانلود کن
+        if (text.startsWith("http://") || text.startsWith("https://")) {
+            text = URL(text).openStream().bufferedReader().use { it.readText() }.trim()
         }
 
+        // اگر مستقیم vless:// یا vmess:// است همان را برگردان
+        if (text.startsWith("vless://") || text.startsWith("vmess://")) {
+            return text
+        }
+
+        // تلاش برای Base64 decode (DEFAULT و URL_SAFE و بدون شکستن خط)
+        val decoded = tryDecodeBase64(text)
+        val lines = decoded.lines().map { it.trim() }.filter { it.isNotEmpty() }
+
+        val links = lines.filter {
+            it.startsWith("vless://") || it.startsWith("vmess://")
+        }
+        if (links.isEmpty()) {
+            throw IllegalArgumentException("لینک معتبر VLESS یا VMess پیدا نشد")
+        }
+
+        // ترجیح نود VLESS با Reality یا Vision؛ در غیر این صورت اولین نود
+        return links.firstOrNull {
+            it.startsWith("vless://") && (it.contains("security=reality") || it.contains("flow=xtls-rprx-vision"))
+        } ?: links.first()
+    }
+
+    private fun tryDecodeBase64(input: String): String {
+        val clean = input.replace("\\s+".toRegex(), "")
+        val variants = listOf(
+            Base64.DEFAULT,
+            Base64.NO_WRAP,
+            Base64.URL_SAFE or Base64.NO_WRAP
+        )
+        for (flags in variants) {
+            try {
+                val bytes = Base64.decode(clean, flags)
+                val s = String(bytes, Charsets.UTF_8)
+                if (s.contains("vless://") || s.contains("vmess://")) {
+                    return s
+                }
+            } catch (_: Exception) {
+            }
+        }
+        // شاید بدون Base64 باشد
+        return input
+    }
+
+    fun parseLinkOrSub(input: String, fragmentEnabled: Boolean = true): String {
+        val link = resolveInputToLink(input)
         return when {
             link.startsWith("vless://") -> buildVless(link, fragmentEnabled)
             link.startsWith("vmess://") -> buildVmess(link, fragmentEnabled)
@@ -73,7 +113,7 @@ object ConfigBuilder {
                 put("fragment", JSONObject().apply {
                     put("packets", "tlshello")
                     put("length", "100-200")
-                    put("interval", "10-20")
+                    put("interval", "1-1")
                 })
             }
         }
@@ -126,7 +166,7 @@ object ConfigBuilder {
                 put("fragment", JSONObject().apply {
                     put("packets", "tlshello")
                     put("length", "100-200")
-                    put("interval", "10-20")
+                    put("interval", "1-1")
                 })
             }
         }
@@ -159,8 +199,8 @@ object ConfigBuilder {
 
         root.put("dns", JSONObject().apply {
             put("servers", JSONArray().apply {
-                put("1.1.1.1")
-                put("8.8.8.8")
+                put("https://8.8.8.8/dns-query")
+                put("https://1.1.1.1/dns-query")
             })
         })
 
@@ -222,14 +262,16 @@ object ConfigBuilder {
                     put("type", "field")
                     put("domain", JSONArray().apply {
                         put("domain:.ir")
-                        put("geosite:category-ir")
                     })
                     put("outboundTag", "direct")
                 })
                 put(JSONObject().apply {
                     put("type", "field")
                     put("ip", JSONArray().apply {
-                        put("geoip:private")
+                        put("127.0.0.0/8")
+                        put("10.0.0.0/8")
+                        put("172.16.0.0/12")
+                        put("192.168.0.0/16")
                     })
                     put("outboundTag", "direct")
                 })
