@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
 
     steps:
       - name: Checkout
@@ -27,11 +27,6 @@ jobs:
         with:
           packages: 'platform-tools'
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v3
-        with:
-          gradle-version: '8.7'
-
       - name: Pre-write Android SDK License Hashes
         run: |
           mkdir -p "$ANDROID_HOME/licenses"
@@ -44,20 +39,18 @@ jobs:
           yes | sdkmanager --licenses > /dev/null 2>&1 || true
           sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0" > /dev/null 2>&1 || true
 
-      - name: Download latest libv2ray.aar
-        run: |
-          mkdir -p app/libs
-          API_JSON=$(curl -s https://api.github.com/repos/2dust/AndroidLibXrayLite/releases/latest)
-          AAR_URL=$(echo "$API_JSON" | grep -o 'https://[^"]*\.aar' | head -n 1)
-          if [ -n "$AAR_URL" ]; then
-            curl -L -o app/libs/libv2ray.aar "$AAR_URL"
-          else
-            ZIP_URL=$(echo "$API_JSON" | grep -o 'https://[^"]*\.zip' | head -n 1)
-            curl -L -o /tmp/libv2ray.zip "$ZIP_URL"
-            unzip -o /tmp/libv2ray.zip -d /tmp/libv2ray_out
-            find /tmp/libv2ray_out -name "*.aar" -exec cp {} app/libs/libv2ray.aar \;
-          fi
-          ls -lh app/libs/libv2ray.aar
+      - name: Download libv2ray.aar
+        uses: robinraju/release-downloader@v1.13
+        with:
+          repository: '2dust/AndroidLibXrayLite'
+          tag: 'v26.11.9'
+          fileName: 'libv2ray.aar'
+          out-file-path: 'app/libs/'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: '8.7'
 
       - name: Build Release APK
         run: gradle assembleRelease --stacktrace --no-daemon
