@@ -3,38 +3,56 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:gravity="center"
-    android:padding="24dp">
+    android:padding="20dp">
 
     <TextView
         android:id="@+id/titleText"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
+        android:layout_gravity="center_horizontal"
         android:text="@string/app_name"
-        android:textSize="24sp"
+        android:textSize="22sp"
         android:textStyle="bold" />
+
+    <EditText
+        android:id="@+id/linkInput"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:hint="لینک vless:// یا vmess:// یا لینک اشتراک Base64"
+        android:inputType="textUri"
+        android:minLines="3"
+        android:gravity="top" />
+
+    <CheckBox
+        android:id="@+id/fragmentCheck"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:checked="true"
+        android:text="فعال‌سازی Fragment (برای عبور از فیلترینگ ایران)" />
 
     <TextView
         android:id="@+id/statusText"
-        android:layout_width="wrap_content"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="16dp"
+        android:layout_marginTop="12dp"
         android:gravity="center"
         android:text="آماده"
-        android:textSize="16sp" />
+        android:textSize="15sp" />
 
     <Button
         android:id="@+id/startCoreButton"
-        android:layout_width="wrap_content"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="24dp"
+        android:layout_marginTop="16dp"
         android:text="روشن کردن هسته Xray" />
 
     <Button
         android:id="@+id/stopCoreButton"
-        android:layout_width="wrap_content"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
+        android:layout_marginTop="8dp"
         android:text="خاموش کردن هسته" />
 
 </LinearLayout>

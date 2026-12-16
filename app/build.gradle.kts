@@ -47,7 +47,5 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("com.google.android.material:material:1.12.0")
     implementation("androidx.constraintlayout:constraintlayout:2.1.4")
-
-    // استفاده از AAR محلی که توسط workflow دانلود می‌شود
     implementation(files("libs/libv2ray.aar"))
 }

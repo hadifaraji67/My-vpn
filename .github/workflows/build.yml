@@ -32,13 +32,20 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Download libv2ray.aar
-        uses: robinraju/release-downloader@v1.13
-        with:
-          repository: '2dust/AndroidLibXrayLite'
-          tag: 'v26.11.9'
-          fileName: 'libv2ray.aar'
-          out-file-path: 'app/libs/'
+      - name: Download latest libv2ray.aar
+        run: |
+          mkdir -p app/libs
+          API_JSON=$(curl -s https://api.github.com/repos/2dust/AndroidLibXrayLite/releases/latest)
+          AAR_URL=$(echo "$API_JSON" | grep -o 'https://[^"]*\.aar' | head -n 1)
+          if [ -n "$AAR_URL" ]; then
+            curl -L -o app/libs/libv2ray.aar "$AAR_URL"
+          else
+            ZIP_URL=$(echo "$API_JSON" | grep -o 'https://[^"]*\.zip' | head -n 1)
+            curl -L -o /tmp/libv2ray.zip "$ZIP_URL"
+            unzip -o /tmp/libv2ray.zip -d /tmp/libv2ray_out
+            find /tmp/libv2ray_out -name "*.aar" -exec cp {} app/libs/libv2ray.aar \;
+          fi
+          ls -lh app/libs/libv2ray.aar
 
       - name: Accept Android SDK Licenses
         run: |
