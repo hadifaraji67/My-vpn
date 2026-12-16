@@ -30,7 +30,7 @@ class MainActivity : AppCompatActivity() {
             status.text = "در حال ساخت کانفیگ..."
             try {
                 val config = ConfigBuilder.parseLinkOrSub(raw, fragCheck.isChecked)
-                XrayManager.start(config) { ok, msg ->
+                XrayManager.start(this, config) { ok, msg ->
                     runOnUiThread {
                         status.text = if (ok) "هسته روشن شد ✅\n$msg" else "خطا ❌\n$msg"
                     }
