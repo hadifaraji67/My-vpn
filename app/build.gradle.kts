@@ -35,6 +35,12 @@ android {
         jvmTarget = "17"
     }
 
+    sourceSets {
+        getByName("main") {
+            jniLibs.srcDirs("libs")
+        }
+    }
+
     packaging {
         jniLibs {
             useLegacyPackaging = true

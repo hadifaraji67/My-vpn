@@ -1,47 +1,42 @@
 package com.example.myvpn;
 
+import libv2ray.CoreCallbackHandler;
 import libv2ray.CoreController;
 import libv2ray.Libv2ray;
 import libv2ray.V2RayPoint;
 
 public class CoreWrapper {
-    private static V2RayPoint currentPoint;
-    private static CoreController controller;
+    private static V2RayPoint point;
 
-    public static V2RayPoint startCore(String configJson) {
-        controller = Libv2ray.newCoreController(new CoreController.StdIQ() {
+    public static void startCore(String configJson) {
+        CoreController controller = Libv2ray.newCoreController(new CoreCallbackHandler() {
             @Override
-            public boolean getIsRunning() {
-                return currentPoint != null && currentPoint.isRunning();
-            }
+            public long startup() { return 0; }
 
             @Override
-            public V2RayPoint[] getV2rayPoints() {
-                if (currentPoint == null) return new V2RayPoint[0];
-                return new V2RayPoint[]{ currentPoint };
-            }
+            public long shutdown() { return 0; }
+
+            @Override
+            public long onEmitStatus(long code, String msg) { return 0; }
+
+            @Override
+            public long prepareDomain(String domain) { return 0; }
+
+            @Override
+            public long protectSocket(int socket) { return 0; }
         });
 
-        currentPoint = Libv2ray.newV2RayPoint(controller, configJson);
-        currentPoint.setDomainName("localhost");
-        Libv2ray.runLoop(currentPoint, true);
-        return currentPoint;
+        point = Libv2ray.newV2RayPoint(controller, configJson);
+        point.domainName = "localhost";
+        Libv2ray.runLoop(point, true);
     }
 
     public static void stopCore() {
         try {
-            if (currentPoint != null) {
-                Libv2ray.stopLoop(currentPoint);
+            if (point != null) {
+                Libv2ray.stopLoop(point);
+                point = null;
             }
         } catch (Exception ignored) {}
-
-        try {
-            if (controller != null) {
-                controller.shutdown();
-            }
-        } catch (Exception ignored) {}
-
-        currentPoint = null;
-        controller = null;
     }
 }
