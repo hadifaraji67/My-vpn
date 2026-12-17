@@ -70,6 +70,9 @@ jobs:
           head -c 4 app/src/main/jniLibs/arm64-v8a/libxray.so | od -An -tx1
 
       - name: Build Release APK
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+          VERSION_NAME: 1.0.${{ github.run_number }}
         run: gradle assembleRelease --stacktrace --no-daemon
 
       - name: Rename APK

@@ -3,23 +3,39 @@ package com.example.myvpn
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.Bundle
+import android.view.View
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import java.io.File
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var statusBadge: TextView
     private lateinit var nodeInfoText: TextView
+    private lateinit var testResultText: TextView
     private lateinit var logText: TextView
     private lateinit var logScroll: ScrollView
     private lateinit var linkInput: EditText
     private lateinit var fragCheck: CheckBox
 
+    private lateinit var versionText: TextView
+    private lateinit var updateStatusText: TextView
+    private lateinit var updateProgress: ProgressBar
+    private lateinit var installUpdateButton: Button
+    private lateinit var checkUpdateButton: Button
+
     private val logLines = ArrayDeque<String>()
+
+    private var latestUpdateInfo: UpdateInfo? = null
+    private var downloadedApk: File? = null
+    private var pendingInstall = false
+    private var autoCheckDone = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -27,16 +43,27 @@ class MainActivity : AppCompatActivity() {
 
         statusBadge = findViewById(R.id.statusBadge)
         nodeInfoText = findViewById(R.id.nodeInfoText)
+        testResultText = findViewById(R.id.testResultText)
         logText = findViewById(R.id.logText)
         logScroll = findViewById(R.id.logScroll)
         linkInput = findViewById(R.id.linkInput)
         fragCheck = findViewById(R.id.fragmentCheck)
 
+        versionText = findViewById(R.id.versionText)
+        updateStatusText = findViewById(R.id.updateStatusText)
+        updateProgress = findViewById(R.id.updateProgress)
+        installUpdateButton = findViewById(R.id.installUpdateButton)
+        checkUpdateButton = findViewById(R.id.checkUpdateButton)
+
         val pasteButton = findViewById<Button>(R.id.pasteButton)
         val clearButton = findViewById<Button>(R.id.clearButton)
         val btnStart = findViewById<Button>(R.id.startCoreButton)
         val btnNext = findViewById<Button>(R.id.nextNodeButton)
+        val btnTest = findViewById<Button>(R.id.testProxyButton)
         val btnStop = findViewById<Button>(R.id.stopCoreButton)
+        val btnClearLog = findViewById<Button>(R.id.clearLogButton)
+
+        versionText.text = "نسخه فعلی: ${UpdateManager.currentVersionName(this)} (کد ${UpdateManager.currentVersionCode(this)})"
 
         pasteButton.setOnClickListener {
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -49,11 +76,18 @@ class MainActivity : AppCompatActivity() {
         clearButton.setOnClickListener {
             linkInput.setText("")
             nodeInfoText.text = "نود انتخاب‌شده: هنوز شروع نشده"
+            testResultText.text = "نتیجه تست اتصال: -"
             appendLog("[UI] کادر ورودی پاک شد")
+        }
+
+        btnClearLog.setOnClickListener {
+            logLines.clear()
+            logText.text = "آماده..."
         }
 
         btnStart.setOnClickListener { startWithRotation(false) }
         btnNext.setOnClickListener { startWithRotation(true) }
+        btnTest.setOnClickListener { runConnectivityTest() }
 
         btnStop.setOnClickListener {
             XrayManager.stop()
@@ -61,12 +95,178 @@ class MainActivity : AppCompatActivity() {
             nodeInfoText.text = "نود انتخاب‌شده: متوقف شد"
             appendLog("[UI] هسته خاموش شد")
         }
+
+        checkUpdateButton.setOnClickListener {
+            autoCheckAndDownload(manual = true)
+        }
+
+        installUpdateButton.setOnClickListener {
+            val apk = downloadedApk
+            if (apk != null && apk.exists()) {
+                attemptInstall(apk)
+            } else {
+                updateStatusText.text = "فایل APK دانلود نشده است"
+            }
+        }
+
+        // بررسی خودکار آپدیت در اولین بار باز شدن
+        if (!autoCheckDone) {
+            autoCheckDone = true
+            autoCheckAndDownload(manual = false)
+        }
+    }
+
+    private fun autoCheckAndDownload(manual: Boolean) {
+        runOnUiThread {
+            updateStatusText.text = "در حال بررسی آپدیت..."
+            if (manual) appendLog("[Update] Manual check...")
+        }
+        Thread {
+            try {
+                val info = UpdateManager.checkLatest()
+                latestUpdateInfo = info
+                val currentCode = UpdateManager.currentVersionCode(this)
+
+                // اگر قبلاً همین نسخه دانلود شده بود
+                val existing = UpdateManager.getDownloadedApkForVersion(this, info.versionNumber)
+
+                runOnUiThread {
+                    if (info.versionNumber > currentCode) {
+                        updateStatusText.text = "آپدیت جدید یافت شد: ${info.tagName} (نسخه فعلی $currentCode)"
+                        appendLog("[Update] New version found: ${info.tagName}")
+
+                        if (existing != null && existing.exists()) {
+                            downloadedApk = existing
+                            installUpdateButton.visibility = View.VISIBLE
+                            updateProgress.visibility = View.VISIBLE
+                            updateProgress.isIndeterminate = false
+                            updateProgress.progress = 100
+                            updateStatusText.text = "آپدیت ${info.tagName} قبلاً دانلود شده؛ روی «نصب آپدیت» بزن"
+                            attemptInstall(existing)
+                        } else {
+                            downloadUpdate(info)
+                        }
+                    } else {
+                        updateStatusText.text = "برنامه به‌روز است ✅ (آخرین نسخه: ${info.tagName})"
+                        appendLog("[Update] Already up to date (current=$currentCode, latest=${info.versionNumber})")
+                        if (existing != null && existing.exists()) {
+                            downloadedApk = existing
+                            installUpdateButton.visibility = View.VISIBLE
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    updateStatusText.text = "بررسی آپدیت ناموفق: ${e.message}"
+                    appendLog("[Update] Check failed: ${e.message}")
+                }
+            }
+        }.start()
+    }
+
+    private fun downloadUpdate(info: UpdateInfo) {
+        runOnUiThread {
+            updateStatusText.text = "در حال دانلود آپدیت ${info.tagName}..."
+            updateProgress.visibility = View.VISIBLE
+            updateProgress.isIndeterminate = true
+            updateProgress.progress = 0
+            installUpdateButton.visibility = View.GONE
+        }
+        appendLog("[Update] Downloading ${info.fileName} ...")
+
+        Thread {
+            try {
+                val apk = UpdateManager.downloadApk(this, info) { pct ->
+                    runOnUiThread {
+                        if (pct < 0) {
+                            updateProgress.isIndeterminate = true
+                        } else {
+                            updateProgress.isIndeterminate = false
+                            updateProgress.progress = pct
+                            updateStatusText.text = "در حال دانلود آپدیت ${info.tagName}... $pct٪"
+                        }
+                    }
+                }
+                downloadedApk = apk
+                runOnUiThread {
+                    updateProgress.isIndeterminate = false
+                    updateProgress.progress = 100
+                    installUpdateButton.visibility = View.VISIBLE
+                    updateStatusText.text = "دانلود کامل شد (${apk.length() / 1024} KB)؛ در حال باز کردن نصب‌کننده..."
+                    appendLog("[Update] Downloaded to ${apk.absolutePath}")
+                    attemptInstall(apk)
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    updateProgress.isIndeterminate = false
+                    updateStatusText.text = "خطا در دانلود آپدیت: ${e.message}"
+                    appendLog("[Update] Download failed: ${e.message}")
+                }
+            }
+        }.start()
+    }
+
+    private fun attemptInstall(apk: File) {
+        if (!UpdateManager.canInstallPackages(this)) {
+            pendingInstall = true
+            updateStatusText.text = "برای نصب خودکار، اجازه «نصب برنامه‌های ناشناس» را به MyVPN بدهید..."
+            appendLog("[Update] Unknown sources permission needed; opening settings...")
+            UpdateManager.openUnknownSourcesSettings(this)
+            return
+        }
+        try {
+            val started = UpdateManager.installApk(this, apk)
+            if (started) {
+                updateStatusText.text = "نصب‌کننده اندروید باز شد؛ لطفاً «نصب/به‌روزرسانی» را بزنید"
+            } else {
+                pendingInstall = true
+                updateStatusText.text = "اجازه نصب داده نشد؛ بعد از فعال‌سازی دوباره تلاش کن"
+            }
+        } catch (e: Exception) {
+            updateStatusText.text = "خطا در باز کردن نصب‌کننده: ${e.message}"
+            appendLog("[Update] Installer error: ${e.message}")
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::pendingInstall.isInitialized && pendingInstall) {
+            val apk = downloadedApk
+            if (apk != null && apk.exists() && UpdateManager.canInstallPackages(this)) {
+                pendingInstall = false
+                attemptInstall(apk)
+            }
+        }
+    }
+
+    private fun runConnectivityTest() {
+        if (!XrayManager.isRunning) {
+            testResultText.text = "نتیجه تست اتصال: هسته خاموش است؛ اول روشن کن"
+            return
+        }
+        testResultText.text = "نتیجه تست اتصال: در حال تست..."
+        appendLog("[Test] Testing SOCKS5 -> api.ipify.org ...")
+
+        Thread {
+            try {
+                val ip = ProxyTester.testThroughSocks()
+                runOnUiThread {
+                    testResultText.text = "نتیجه تست اتصال ✅ IP خروجی: $ip"
+                    appendLog("[Test] OK: IP=$ip")
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    testResultText.text = "نتیجه تست اتصال ❌ ${e.message}"
+                    appendLog("[Test] FAILED: ${e.message}")
+                }
+            }
+        }.start()
     }
 
     private fun startWithRotation(rotate: Boolean) {
         val raw = linkInput.text.toString().trim()
         if (raw.isEmpty()) {
-            nodeInfoText.text = "لطفاً ابتدا لینک VLESS/VMess یا لینک اشتراک را وارد کنید"
+            nodeInfoText.text = "لطفاً ابتدا لینک VLESS/VMess/Trojan/SS یا لینک اشتراک را وارد کنید"
             return
         }
 
@@ -75,6 +275,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         updateStatus("وضعیت: در حال آماده‌سازی...", false)
+        testResultText.text = "نتیجه تست اتصال: -"
         appendLog(if (rotate) "[UI] رفتن به نود بعدی..." else "[UI] شروع با بهترین نود...")
 
         Thread {
@@ -116,19 +317,15 @@ class MainActivity : AppCompatActivity() {
     private fun updateStatus(text: String, connected: Boolean) {
         statusBadge.text = text
         statusBadge.setTextColor(
-            if (connected) getColorCompat(android.R.color.holo_green_dark)
-            else getColorCompat(android.R.color.holo_red_dark)
+            if (connected) ContextCompat.getColor(this, android.R.color.holo_green_dark)
+            else ContextCompat.getColor(this, android.R.color.holo_red_dark)
         )
-    }
-
-    private fun getColorCompat(resId: Int): Int {
-        return androidx.core.content.ContextCompat.getColor(this, resId)
     }
 
     private fun appendLog(line: String) {
         if (line.isBlank()) return
         logLines.addLast(line)
-        while (logLines.size > 120) logLines.removeFirst()
+        while (logLines.size > 150) logLines.removeFirst()
         logText.text = logLines.joinToString("\n")
         logScroll.post { logScroll.fullScroll(ScrollView.FOCUS_DOWN) }
     }

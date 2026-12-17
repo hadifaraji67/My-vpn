@@ -3,6 +3,9 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+val envVersionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1
+val envVersionName = System.getenv("VERSION_NAME") ?: "1.0.$envVersionCode"
+
 android {
     namespace = "com.example.myvpn"
     compileSdk = 34
@@ -11,14 +14,24 @@ android {
         applicationId = "com.example.myvpn"
         minSdk = 24
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = envVersionCode
+        versionName = envVersionName
+    }
+
+    signingConfigs {
+        create("fixed") {
+            storeFile = file("myvpn.keystore")
+            storePassword = "myvpn123"
+            keyAlias = "myvpn"
+            keyPassword = "myvpn123"
+        }
     }
 
     buildTypes {
         release {
-            isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debug")
+            isMinifyEnabled = true
+            isShrinkResources = true
+            signingConfig = signingConfigs.getByName("fixed")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
