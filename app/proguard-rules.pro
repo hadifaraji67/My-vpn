@@ -1,1 +1,4 @@
-# فعلاً خالی. بعداً قوانین مربوط به Xray اضافه می‌شود.
+-keep class com.example.myvpn.HevBridge { *; }
+-keepclasseswithmembernames class * {
+    native <methods>;
+}

@@ -2,6 +2,8 @@ package com.example.myvpn
 
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.net.VpnService
 import android.os.Bundle
 import android.view.View
 import android.widget.Button
@@ -10,6 +12,7 @@ import android.widget.EditText
 import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import java.io.File
@@ -17,6 +20,7 @@ import java.io.File
 class MainActivity : AppCompatActivity() {
 
     private lateinit var statusBadge: TextView
+    private lateinit var vpnStatusText: TextView
     private lateinit var nodeInfoText: TextView
     private lateinit var testResultText: TextView
     private lateinit var logText: TextView
@@ -35,12 +39,26 @@ class MainActivity : AppCompatActivity() {
     private var downloadedApk: File? = null
     private var pendingInstall = false
     private var autoCheckDone = false
+    private var pendingVpnConfig: String? = null
+
+    private val vpnPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == RESULT_OK) {
+            appendLog("[VPN] مجوز VPN تأیید شد")
+            launchVpnService()
+        } else {
+            updateStatus("وضعیت: مجوز VPN رد شد ❌", false)
+            appendLog("[VPN] مجوز VPN رد شد")
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
         statusBadge = findViewById(R.id.statusBadge)
+        vpnStatusText = findViewById(R.id.vpnStatusText)
         nodeInfoText = findViewById(R.id.nodeInfoText)
         testResultText = findViewById(R.id.testResultText)
         logText = findViewById(R.id.logText)
@@ -61,8 +79,14 @@ class MainActivity : AppCompatActivity() {
         val btnTest = findViewById<Button>(R.id.testProxyButton)
         val btnStop = findViewById<Button>(R.id.stopCoreButton)
         val btnClearLog = findViewById<Button>(R.id.clearLogButton)
+        val vpnStartButton = findViewById<Button>(R.id.vpnStartButton)
+        val vpnStopButton = findViewById<Button>(R.id.vpnStopButton)
 
         versionText.text = "نسخه فعلی: ${UpdateManager.currentVersionName(this)} (کد ${UpdateManager.currentVersionCode(this)})"
+
+        VpnState.onLog = { line ->
+            runOnUiThread { appendLog(line) }
+        }
 
         pasteButton.setOnClickListener {
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -95,6 +119,20 @@ class MainActivity : AppCompatActivity() {
             appendLog("[UI] هسته خاموش شد")
         }
 
+        vpnStartButton.setOnClickListener {
+            prepareAndStartVpn(rotate = false)
+        }
+
+        vpnStopButton.setOnClickListener {
+            val stopIntent = Intent(this, MyVpnService::class.java).apply {
+                action = MyVpnService.ACTION_STOP
+            }
+            startService(stopIntent)
+            updateStatus("وضعیت: خاموش", false)
+            vpnStatusText.text = "VPN کل گوشی: خاموش"
+            appendLog("[VPN] درخواست قطع VPN ارسال شد")
+        }
+
         checkUpdateButton.setOnClickListener {
             autoCheckAndDownload(manual = true)
         }
@@ -112,6 +150,54 @@ class MainActivity : AppCompatActivity() {
             autoCheckDone = true
             autoCheckAndDownload(manual = false)
         }
+    }
+
+    private fun prepareAndStartVpn(rotate: Boolean) {
+        val raw = linkInput.text.toString().trim()
+        if (raw.isEmpty()) {
+            nodeInfoText.text = "لطفاً ابتدا لینک VLESS/VMess/Trojan/SS یا لینک اشتراک را وارد کنید"
+            return
+        }
+
+        updateStatus("وضعیت: در حال آماده‌سازی VPN...", false)
+        appendLog("[VPN] Parsing config for full VPN...")
+
+        Thread {
+            try {
+                val parsed = ConfigBuilder.parse(raw, fragCheck.isChecked, rotate)
+                val cfgFile = File(filesDir, "xray_config.json")
+                cfgFile.writeText(parsed.configJson)
+                pendingVpnConfig = parsed.configJson
+
+                runOnUiThread {
+                    nodeInfoText.text = "نود ${parsed.nodeIndex} از ${parsed.totalNodes} • ${parsed.protocol} • ${parsed.address}:${parsed.port}"
+                    appendLog("[Config] Selected ${parsed.address}:${parsed.port} (${parsed.protocol})")
+
+                    val prepareIntent = VpnService.prepare(this)
+                    if (prepareIntent != null) {
+                        appendLog("[VPN] درخواست مجوز VPN از اندروید...")
+                        vpnPermissionLauncher.launch(prepareIntent)
+                    } else {
+                        launchVpnService()
+                    }
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    updateStatus("وضعیت: خطای لینک ❌", false)
+                    nodeInfoText.text = "خطا: ${e.message}"
+                    appendLog("[Error] ${e.message}")
+                }
+            }
+        }.start()
+    }
+
+    private fun launchVpnService() {
+        val intent = Intent(this, MyVpnService::class.java).apply {
+            action = MyVpnService.ACTION_START
+        }
+        ContextCompat.startForegroundService(this, intent)
+        updateStatus("وضعیت: VPN در حال اتصال...", false)
+        vpnStatusText.text = "VPN کل گوشی: در حال اتصال..."
     }
 
     private fun autoCheckAndDownload(manual: Boolean) {
@@ -232,6 +318,13 @@ class MainActivity : AppCompatActivity() {
                 attemptInstall(apk)
             }
         }
+
+        if (VpnState.connected) {
+            updateStatus("وضعیت: هسته روشن است ✅", true)
+            vpnStatusText.text = "VPN کل گوشی: ${VpnState.statusText}"
+        } else {
+            vpnStatusText.text = "VPN کل گوشی: ${VpnState.statusText}"
+        }
     }
 
     private fun runConnectivityTest() {
@@ -289,7 +382,6 @@ class MainActivity : AppCompatActivity() {
                         runOnUiThread {
                             if (ok) {
                                 updateStatus("وضعیت: هسته روشن است ✅", true)
-                                // تست خودکار اتصال بعد از روشن شدن هسته
                                 Thread {
                                     Thread.sleep(1200)
                                     runConnectivityTest()
@@ -332,6 +424,6 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        XrayManager.stop()
+        VpnState.onLog = null
     }
 }

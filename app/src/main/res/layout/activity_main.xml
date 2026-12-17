@@ -27,7 +27,7 @@
             android:layout_height="wrap_content"
             android:gravity="center"
             android:layout_marginBottom="12dp"
-            android:text="کلاینت Xray برای ایران • VLESS / Reality / Trojan / SS / Fragment"
+            android:text="کلاینت Xray برای ایران • VLESS / Reality / Trojan / SS / Fragment / VPN کل گوشی"
             android:textColor="@color/text_muted"
             android:textSize="12sp" />
 
@@ -130,6 +130,15 @@
                     android:textColor="@color/danger"
                     android:textSize="16sp"
                     android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/vpnStatusText"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="VPN کل گوشی: خاموش"
+                    android:textColor="@color/text_dark"
+                    android:textSize="13sp" />
 
                 <TextView
                     android:id="@+id/nodeInfoText"
@@ -261,15 +270,46 @@
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
+        <!-- Full VPN Buttons -->
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/vpnStartButton"
+            android:layout_width="match_parent"
+            android:layout_height="54dp"
+            android:layout_marginBottom="8dp"
+            android:text="اتصال VPN (کل گوشی)"
+            android:textSize="16sp"
+            app:backgroundTint="@color/accent"
+            app:cornerRadius="12dp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/vpnStopButton"
+            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp"
+            android:text="قطع VPN"
+            android:textColor="@color/danger"
+            app:cornerRadius="10dp"
+            app:strokeColor="@color/danger" />
+
+        <!-- Core Only Buttons -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="6dp"
+            android:text="کنترل دستی هسته Xray (فقط SOCKS5 محلی):"
+            android:textColor="@color/text_muted"
+            android:textSize="12sp" />
+
         <com.google.android.material.button.MaterialButton
             android:id="@+id/startCoreButton"
             android:layout_width="match_parent"
-            android:layout_height="52dp"
+            android:layout_height="48dp"
             android:layout_marginBottom="8dp"
             android:text="روشن کردن هسته Xray"
-            android:textSize="15sp"
+            android:textSize="14sp"
             app:backgroundTint="@color/primary"
-            app:cornerRadius="12dp" />
+            app:cornerRadius="10dp" />
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -284,7 +324,7 @@
                 android:layout_weight="1"
                 android:layout_marginEnd="6dp"
                 android:text="تست اتصال (IP)"
-                app:backgroundTint="@color/accent"
+                app:backgroundTint="@color/primary"
                 app:cornerRadius="10dp" />
 
             <com.google.android.material.button.MaterialButton
