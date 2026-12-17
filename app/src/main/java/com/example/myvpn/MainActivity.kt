@@ -32,7 +32,6 @@ class MainActivity : AppCompatActivity() {
 
     private val logLines = ArrayDeque<String>()
 
-    private var latestUpdateInfo: UpdateInfo? = null
     private var downloadedApk: File? = null
     private var pendingInstall = false
     private var autoCheckDone = false
@@ -109,7 +108,6 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // بررسی خودکار آپدیت در اولین بار باز شدن
         if (!autoCheckDone) {
             autoCheckDone = true
             autoCheckAndDownload(manual = false)
@@ -124,10 +122,7 @@ class MainActivity : AppCompatActivity() {
         Thread {
             try {
                 val info = UpdateManager.checkLatest()
-                latestUpdateInfo = info
                 val currentCode = UpdateManager.currentVersionCode(this)
-
-                // اگر قبلاً همین نسخه دانلود شده بود
                 val existing = UpdateManager.getDownloadedApkForVersion(this, info.versionNumber)
 
                 runOnUiThread {
@@ -230,7 +225,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (::pendingInstall.isInitialized && pendingInstall) {
+        if (pendingInstall) {
             val apk = downloadedApk
             if (apk != null && apk.exists() && UpdateManager.canInstallPackages(this)) {
                 pendingInstall = false
