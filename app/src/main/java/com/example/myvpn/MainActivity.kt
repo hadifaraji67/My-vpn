@@ -289,6 +289,11 @@ class MainActivity : AppCompatActivity() {
                         runOnUiThread {
                             if (ok) {
                                 updateStatus("وضعیت: هسته روشن است ✅", true)
+                                // تست خودکار اتصال بعد از روشن شدن هسته
+                                Thread {
+                                    Thread.sleep(1200)
+                                    runConnectivityTest()
+                                }.start()
                             } else {
                                 updateStatus("وضعیت: خطا ❌", false)
                             }
