@@ -44,22 +44,35 @@ jobs:
           yes | sdkmanager --licenses > /dev/null 2>&1 || true
           sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0" > /dev/null 2>&1 || true
 
+      - name: Ensure fixed signing keystore
+        run: |
+          if [ ! -f app/myvpn.keystore ]; then
+            keytool -genkeypair -v \
+              -keystore app/myvpn.keystore \
+              -alias myvpn \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass myvpn123 -keypass myvpn123 \
+              -dname "CN=MyVpn, OU=Dev, O=MyVpn, L=Tehran, S=Tehran, C=IR"
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git add app/myvpn.keystore
+            git commit -m "chore: add fixed signing keystore [skip ci]" || true
+            git push origin HEAD:main || true
+          fi
+          ls -lh app/myvpn.keystore
+
       - name: Download Xray core binary
         run: |
           mkdir -p app/src/main/jniLibs/arm64-v8a
           curl -sL https://api.github.com/repos/XTLS/Xray-core/releases/latest -o /tmp/xray_release.json
           XRAY_URL=$(grep -oE '"browser_download_url": *"[^"]*Xray-linux-arm64-v8a\.zip"' /tmp/xray_release.json | head -n 1 | sed -E 's/.*"(https:[^"]*)".*/\1/')
-          curl -sL -o /tmp/xray.zip "$XRAY_URL"
+          echo "XRAY_URL=$XRAY_URL"
+          curl -L -o /tmp/xray.zip "$XRAY_URL"
           unzip -oq /tmp/xray.zip -d /tmp/xray_out
           cp /tmp/xray_out/xray app/src/main/jniLibs/arm64-v8a/libxray.so
           chmod +x app/src/main/jniLibs/arm64-v8a/libxray.so
           ls -lh app/src/main/jniLibs/arm64-v8a/libxray.so
-
-      - name: Download geoip/geosite assets
-        run: |
-          mkdir -p app/src/main/assets
-          curl -sL -o app/src/main/assets/geoip.dat https://github.com/v2fly/geoip/raw/release/geoip.dat || true
-          curl -sL -o app/src/main/assets/geosite.dat https://github.com/v2fly/domain-list-community/raw/release/dlc.dat || true
+          head -c 4 app/src/main/jniLibs/arm64-v8a/libxray.so | od -An -tx1
 
       - name: Build Release APK
         run: gradle assembleRelease --stacktrace --no-daemon
