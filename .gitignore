@@ -11,3 +11,6 @@ captures/
 *.aab
 *.keystore
 !debug.keystore
+!app/myvpn.keystore
+!app/libs/
+!app/src/main/jniLibs/
