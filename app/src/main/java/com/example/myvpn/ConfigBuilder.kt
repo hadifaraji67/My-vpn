@@ -6,17 +6,26 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URL
 
+data class ParsedConfig(
+    val configJson: String,
+    val address: String,
+    val port: Int,
+    val protocol: String,
+    val nodeIndex: Int,
+    val totalNodes: Int
+)
+
 object ConfigBuilder {
 
-    private var lastNodeIndex = -1
+    private var lastInputHash = 0
+    private var currentIndex = 0
 
-    fun parseLinkOrSub(input: String, fragmentEnabled: Boolean = true): String {
+    fun parse(input: String, fragmentEnabled: Boolean = true, rotate: Boolean = false): ParsedConfig {
         val links = extractAllLinks(input)
         if (links.isEmpty()) {
             throw IllegalArgumentException("لینک معتبر VLESS یا VMess پیدا نشد")
         }
 
-        // ترتیب اولویت: Reality + Vision، سپس Reality، سپس بقیه
         val sorted = links.sortedByDescending { link ->
             var score = 0
             if (link.startsWith("vless://")) score += 10
@@ -26,17 +35,32 @@ object ConfigBuilder {
             score
         }
 
-        lastNodeIndex = (lastNodeIndex + 1) % sorted.size
-        val chosen = sorted[lastNodeIndex]
+        val hash = input.hashCode()
+        if (hash != lastInputHash) {
+            lastInputHash = hash
+            currentIndex = 0
+        } else if (rotate) {
+            currentIndex = (currentIndex + 1) % sorted.size
+        }
 
-        return when {
+        val chosen = sorted[currentIndex]
+        val (json, addr, port, proto) = when {
             chosen.startsWith("vless://") -> buildVless(chosen, fragmentEnabled)
             chosen.startsWith("vmess://") -> buildVmess(chosen, fragmentEnabled)
             else -> throw IllegalArgumentException("پروتکل پشتیبانی نمی‌شود")
         }
+
+        return ParsedConfig(
+            configJson = json,
+            address = addr,
+            port = port,
+            protocol = proto,
+            nodeIndex = currentIndex + 1,
+            totalNodes = sorted.size
+        )
     }
 
-    fun extractAllLinks(input: String): List<String> {
+    private fun extractAllLinks(input: String): List<String> {
         var text = input.trim()
 
         if (text.startsWith("http://") || text.startsWith("https://")) {
@@ -74,7 +98,7 @@ object ConfigBuilder {
         return input
     }
 
-    private fun buildVless(link: String, fragmentEnabled: Boolean): String {
+    private fun buildVless(link: String, fragmentEnabled: Boolean): Quad {
         val uri = Uri.parse(link)
         val uuid = uri.userInfo ?: throw IllegalArgumentException("UUID ندارد")
         val address = uri.host ?: throw IllegalArgumentException("آدرس سرور ندارد")
@@ -129,16 +153,11 @@ object ConfigBuilder {
             if (flow.isNotEmpty()) put("flow", flow)
         }
 
-        return buildFullConfig(
-            outboundProtocol = "vless",
-            serverAddress = address,
-            serverPort = port,
-            userObject = user,
-            streamSettings = stream
-        )
+        val json = buildFullConfig("vless", address, port, user, stream)
+        return Quad(json, address, port, "VLESS/$security")
     }
 
-    private fun buildVmess(link: String, fragmentEnabled: Boolean): String {
+    private fun buildVmess(link: String, fragmentEnabled: Boolean): Quad {
         val b64 = link.removePrefix("vmess://").trim()
         val jsonStr = String(Base64.decode(b64, Base64.DEFAULT))
         val obj = JSONObject(jsonStr)
@@ -182,14 +201,11 @@ object ConfigBuilder {
             put("security", obj.optString("scy", "auto"))
         }
 
-        return buildFullConfig(
-            outboundProtocol = "vmess",
-            serverAddress = address,
-            serverPort = port,
-            userObject = user,
-            streamSettings = stream
-        )
+        val json = buildFullConfig("vmess", address, port, user, stream)
+        return Quad(json, address, port, "VMess")
     }
+
+    private data class Quad(val json: String, val address: String, val port: Int, val protocol: String)
 
     private fun buildFullConfig(
         outboundProtocol: String,
@@ -200,9 +216,9 @@ object ConfigBuilder {
     ): String {
         val root = JSONObject()
 
-        root.put("log", JSONObject().apply { put("loglevel", "warning") })
+        // لاگ info تا علت خطاها روی UI دیده شود
+        root.put("log", JSONObject().apply { put("loglevel", "info") })
 
-        // DNS ساده به‌جای DoH برای دور زدن اختلال DNS در ایران
         root.put("dns", JSONObject().apply {
             put("servers", JSONArray().apply {
                 put("1.1.1.1")

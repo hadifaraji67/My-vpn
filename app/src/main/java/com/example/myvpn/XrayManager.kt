@@ -12,7 +12,12 @@ object XrayManager {
     var isRunning: Boolean = false
         private set
 
-    fun start(context: Context, configJson: String, onResult: (Boolean, String) -> Unit) {
+    fun start(
+        context: Context,
+        configJson: String,
+        onResult: (Boolean, String) -> Unit,
+        onLog: (String) -> Unit
+    ) {
         try {
             if (isRunning) {
                 onResult(true, "هسته از قبل روشن است")
@@ -41,9 +46,10 @@ object XrayManager {
                             p.inputStream.bufferedReader().use { reader ->
                                 var line: String?
                                 while (reader.readLine().also { line = it } != null) {
-                                    if (logBuffer.length < 4000) {
+                                    if (logBuffer.length < 8000) {
                                         logBuffer.append(line).append('\n')
                                     }
+                                    onLog(line ?: "")
                                 }
                             }
                         } catch (_: Exception) {
@@ -51,16 +57,15 @@ object XrayManager {
                     }
                     readerThread.start()
 
-                    // ۱ ثانیه صبر می‌کنیم ببینیم پروسه زنده می‌ماند یا کرش می‌کند
                     val exited = p.waitFor(1, TimeUnit.SECONDS)
                     if (exited) {
                         val code = p.exitValue()
                         isRunning = false
                         process = null
-                        onResult(false, "هسته بلافاصله بسته شد (کد $code)\n${logBuffer.take(800)}")
+                        onResult(false, "هسته بلافاصله بسته شد (کد $code)\n${logBuffer.takeLast(800)}")
                     } else {
                         isRunning = true
-                        onResult(true, "هسته Xray روشن شد روی SOCKS5 127.0.0.1:10808")
+                        onResult(true, "هسته Xray روی SOCKS5 127.0.0.1:10808 گوش می‌دهد")
                     }
                 } catch (e: Exception) {
                     isRunning = false
