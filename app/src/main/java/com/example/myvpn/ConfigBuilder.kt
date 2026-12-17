@@ -8,35 +8,50 @@ import java.net.URL
 
 object ConfigBuilder {
 
-    // دانلود لینک اشتراک (در صورت HTTP بودن) و پیدا کردن اولین نود VLESS/VMess معتبر
-    fun resolveInputToLink(rawInput: String): String {
-        var text = rawInput.trim()
+    private var lastNodeIndex = -1
 
-        // اگر لینک http/https است، محتوای اشتراک را دانلود کن
-        if (text.startsWith("http://") || text.startsWith("https://")) {
-            text = URL(text).openStream().bufferedReader().use { it.readText() }.trim()
-        }
-
-        // اگر مستقیم vless:// یا vmess:// است همان را برگردان
-        if (text.startsWith("vless://") || text.startsWith("vmess://")) {
-            return text
-        }
-
-        // تلاش برای Base64 decode (DEFAULT و URL_SAFE و بدون شکستن خط)
-        val decoded = tryDecodeBase64(text)
-        val lines = decoded.lines().map { it.trim() }.filter { it.isNotEmpty() }
-
-        val links = lines.filter {
-            it.startsWith("vless://") || it.startsWith("vmess://")
-        }
+    fun parseLinkOrSub(input: String, fragmentEnabled: Boolean = true): String {
+        val links = extractAllLinks(input)
         if (links.isEmpty()) {
             throw IllegalArgumentException("لینک معتبر VLESS یا VMess پیدا نشد")
         }
 
-        // ترجیح نود VLESS با Reality یا Vision؛ در غیر این صورت اولین نود
-        return links.firstOrNull {
-            it.startsWith("vless://") && (it.contains("security=reality") || it.contains("flow=xtls-rprx-vision"))
-        } ?: links.first()
+        // ترتیب اولویت: Reality + Vision، سپس Reality، سپس بقیه
+        val sorted = links.sortedByDescending { link ->
+            var score = 0
+            if (link.startsWith("vless://")) score += 10
+            if (link.contains("security=reality")) score += 100
+            if (link.contains("flow=xtls-rprx-vision")) score += 50
+            if (link.contains("security=tls")) score += 20
+            score
+        }
+
+        lastNodeIndex = (lastNodeIndex + 1) % sorted.size
+        val chosen = sorted[lastNodeIndex]
+
+        return when {
+            chosen.startsWith("vless://") -> buildVless(chosen, fragmentEnabled)
+            chosen.startsWith("vmess://") -> buildVmess(chosen, fragmentEnabled)
+            else -> throw IllegalArgumentException("پروتکل پشتیبانی نمی‌شود")
+        }
+    }
+
+    fun extractAllLinks(input: String): List<String> {
+        var text = input.trim()
+
+        if (text.startsWith("http://") || text.startsWith("https://")) {
+            text = URL(text).openStream().bufferedReader().use { it.readText() }.trim()
+        }
+
+        if (text.startsWith("vless://") || text.startsWith("vmess://")) {
+            return listOf(text)
+        }
+
+        val decoded = tryDecodeBase64(text)
+        return decoded.lines()
+            .map { it.trim() }
+            .filter { it.startsWith("vless://") || it.startsWith("vmess://") }
+            .distinct()
     }
 
     private fun tryDecodeBase64(input: String): String {
@@ -56,17 +71,7 @@ object ConfigBuilder {
             } catch (_: Exception) {
             }
         }
-        // شاید بدون Base64 باشد
         return input
-    }
-
-    fun parseLinkOrSub(input: String, fragmentEnabled: Boolean = true): String {
-        val link = resolveInputToLink(input)
-        return when {
-            link.startsWith("vless://") -> buildVless(link, fragmentEnabled)
-            link.startsWith("vmess://") -> buildVmess(link, fragmentEnabled)
-            else -> throw IllegalArgumentException("فعلاً فقط VLESS و VMess پشتیبانی می‌شود")
-        }
     }
 
     private fun buildVless(link: String, fragmentEnabled: Boolean): String {
@@ -197,10 +202,11 @@ object ConfigBuilder {
 
         root.put("log", JSONObject().apply { put("loglevel", "warning") })
 
+        // DNS ساده به‌جای DoH برای دور زدن اختلال DNS در ایران
         root.put("dns", JSONObject().apply {
             put("servers", JSONArray().apply {
-                put("https://8.8.8.8/dns-query")
-                put("https://1.1.1.1/dns-query")
+                put("1.1.1.1")
+                put("8.8.8.8")
             })
         })
 
@@ -240,7 +246,7 @@ object ConfigBuilder {
             put("tag", "direct")
             put("protocol", "freedom")
             put("settings", JSONObject().apply {
-                put("domainStrategy", "UseIP")
+                put("domainStrategy", "UseIPv4")
             })
         }
 

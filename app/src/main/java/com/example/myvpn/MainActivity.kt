@@ -6,6 +6,7 @@ import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import java.io.File
 
 class MainActivity : AppCompatActivity() {
 
@@ -31,10 +32,12 @@ class MainActivity : AppCompatActivity() {
             Thread {
                 try {
                     val config = ConfigBuilder.parseLinkOrSub(raw, fragCheck.isChecked)
-                    runOnUiThread { status.text = "هسته در حال روشن شدن..." }
+                    val outboundInfo = Regex("\"address\"\\s*:\\s*\"([^\"]+)\"").find(config)?.groupValues?.get(1) ?: "نامشخص"
+                    val portInfo = Regex("\"port\"\\s*:\\s*(\\d+)").find(config)?.groupValues?.get(1) ?: "?"
+                    runOnUiThread { status.text = "نود انتخابی: $outboundInfo:$portInfo\nدر حال روشن شدن..." }
                     XrayManager.start(this, config) { ok, msg ->
                         runOnUiThread {
-                            status.text = if (ok) "هسته روشن شد ✅\n$msg" else "خطا ❌\n$msg"
+                            status.text = if (ok) "هسته روشن شد ✅\nنود: $outboundInfo:$portInfo\n$msg" else "خطا ❌\n$msg"
                         }
                     }
                 } catch (e: Exception) {
