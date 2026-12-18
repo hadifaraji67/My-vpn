@@ -89,11 +89,11 @@ jobs:
           git clone --recursive --depth 1 https://github.com/heiher/hev-socks5-tunnel.git "$TMPDIR/hev"
           cd "$TMPDIR/hev"
 
+          # فایل JNI اصلی خود hev کلاس hev/htproxy/TProxyService را می‌خواهد و JNI_OnLoad خطا می‌دهد؛ حذفش می‌کنیم
+          rm -f src/hev-jni.c
+          # build.mk همه فایل‌های src/*.c را خودکار برمی‌دارد، پس hev_jni.c خودمان را فقط کپی می‌کنیم
           cp "$WORKSPACE/app/src/main/jni/hev_jni.c" src/hev_jni.c
-
-          if ! grep -q 'hev_jni.c' Android.mk; then
-            sed -i '/include \$(BUILD_SHARED_LIBRARY)/i LOCAL_SRC_FILES += src/hev_jni.c\nLOCAL_LDLIBS += -llog' Android.mk
-          fi
+          sed -i '/include \$(BUILD_SHARED_LIBRARY)/i LOCAL_LDLIBS += -llog' Android.mk
 
           echo "--- Android.mk tail ---"
           tail -n 15 Android.mk
@@ -102,6 +102,7 @@ jobs:
             NDK_PROJECT_PATH="$TMPDIR/hev" \
             APP_BUILD_SCRIPT="$TMPDIR/hev/Android.mk" \
             APP_ABI=arm64-v8a \
+            APP_MODULES=hev-socks5-tunnel \
             APP_PLATFORM=android-24 \
             NDK_OUT="$TMPDIR/obj" \
             NDK_LIBS_OUT="$TMPDIR/libs"
