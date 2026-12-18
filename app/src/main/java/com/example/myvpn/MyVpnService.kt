@@ -6,6 +6,8 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
+import android.net.Network
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
@@ -37,6 +39,10 @@ class MyVpnService : VpnService() {
     @Volatile private var watchdogRunning = false
     private val failoverLock = Any()
     @Volatile private var isFailoverInProgress = false
+
+    private var netCallback: ConnectivityManager.NetworkCallback? = null
+    @Volatile private var netSeen = false
+    @Volatile private var networkRestartInProgress = false
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
@@ -210,6 +216,7 @@ class MyVpnService : VpnService() {
             notifyStatus(true, "متصل ✅")
             log("[VPN] Tunnel started successfully")
             startWatchdog()
+            registerNetworkCallback()
             Thread {
                 try { Thread.sleep(3000) } catch (_: InterruptedException) {}
                 val ok = healthCheck()
@@ -329,8 +336,104 @@ class MyVpnService : VpnService() {
         }
     }
 
+    // ---------- مدیریت تغییر شبکه (Wi-Fi <-> 4G) ----------
+    private fun registerNetworkCallback() {
+        unregisterNetworkCallback()
+        try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            netSeen = false
+            val cb = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    val first = !netSeen
+                    netSeen = true
+                    if (first) return
+                    if (VpnState.connected) handleNetworkChanged()
+                }
+
+                override fun onLost(network: Network) {
+                    if (VpnState.connected) {
+                        log("[Net] Default network lost")
+                        notifyStatus(true, "شبکه قطع شد؛ منتظر اتصال...")
+                    }
+                }
+            }
+            cm.registerDefaultNetworkCallback(cb)
+            netCallback = cb
+            log("[Net] Network callback registered")
+        } catch (t: Throwable) {
+            log("[Net] registerNetworkCallback failed: ${t.javaClass.simpleName}: ${t.message}")
+        }
+    }
+
+    private fun unregisterNetworkCallback() {
+        val cb = netCallback ?: return
+        netCallback = null
+        try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            cm.unregisterNetworkCallback(cb)
+        } catch (_: Throwable) {}
+    }
+
+    private fun handleNetworkChanged() {
+        if (networkRestartInProgress || isFailoverInProgress) return
+        networkRestartInProgress = true
+        Thread {
+            try {
+                log("[Net] Network changed, restarting Xray core")
+                notifyStatus(true, "تغییر شبکه تشخیص داده شد؛ در حال اتصال مجدد...")
+                Thread.sleep(1500)
+                if (!VpnState.connected) return@Thread
+
+                val cfgFile = File(filesDir, "xray_config.json")
+                if (!cfgFile.exists()) {
+                    log("[Net] xray_config.json missing")
+                    return@Thread
+                }
+                XrayManager.stop()
+                Thread.sleep(600)
+                XrayManager.start(this, cfgFile.readText(), { ok, msg ->
+                    log("[Net] Xray restart -> ok=$ok msg=$msg")
+                }, { line -> log(line) })
+
+                var ready = false
+                for (i in 0 until 60) {
+                    try {
+                        Socket().use { sk -> sk.connect(InetSocketAddress("127.0.0.1", 10808), 150) }
+                        ready = true
+                        break
+                    } catch (_: Throwable) {
+                        Thread.sleep(150)
+                    }
+                }
+                log("[Net] Xray port ready=$ready")
+                Thread.sleep(1000)
+
+                if (!VpnState.connected) return@Thread
+                val ok = ready && healthCheck()
+                log("[Net] Post-network-change internet test ok=$ok")
+                if (ok) {
+                    notifyStatus(true, "متصل ✅")
+                } else {
+                    notifyStatus(true, "متصل ⚠️ ولی اینترنت عبور نمی‌کند (لاگ را کپی کنید)")
+                }
+            } catch (t: Throwable) {
+                log("[Net] handleNetworkChanged error: ${t.javaClass.simpleName}: ${t.message}")
+            } finally {
+                networkRestartInProgress = false
+            }
+        }.apply { isDaemon = true; start() }
+    }
+
+    // وقتی کاربر VPN را از تنظیمات اندروید قطع کند یا سیستم مجوز را پس بگیرد
+    override fun onRevoke() {
+        log("[VPN] onRevoke: VPN permission revoked")
+        stopVpn()
+        super.onRevoke()
+    }
+
     private fun stopVpn() {
         log("[VPN] Stopping VPN...")
+        unregisterNetworkCallback()
         stopWatchdog()
         try { tunPfd?.close() } catch (_: Throwable) {}
         tunPfd = null
@@ -342,6 +445,7 @@ class MyVpnService : VpnService() {
 
     override fun onDestroy() {
         super.onDestroy()
+        unregisterNetworkCallback()
         stopWatchdog()
         try { tunPfd?.close() } catch (_: Throwable) {}
         tunPfd = null
