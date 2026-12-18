@@ -13,8 +13,10 @@ import android.os.Build
 import android.os.ParcelFileDescriptor
 import androidx.core.app.NotificationCompat
 import java.io.File
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
+import org.json.JSONObject
 
 object VpnState {
     @Volatile var connected: Boolean = false
@@ -42,6 +44,7 @@ class MyVpnService : VpnService() {
 
     private var netCallback: ConnectivityManager.NetworkCallback? = null
     @Volatile private var netSeen = false
+    @Volatile private var lastDefaultNetworkHandle: Long? = null
     @Volatile private var networkRestartInProgress = false
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -121,7 +124,12 @@ class MyVpnService : VpnService() {
                 stopVpn()
                 return
             }
-            val configJson = cfgFile.readText()
+            // Resolve the proxy server hostname on Android's current physical network
+            // before the VPN/TUN becomes the default route. Pinning only the outbound
+            // address prevents Xray's bootstrap DNS from depending on a broken
+            // localhost/DoH resolver; TLS/Reality serverName remains unchanged.
+            val configJson = resolveProxyBootstrapAddress(cfgFile.readText())
+            cfgFile.writeText(configJson)
 
             if (!XrayManager.isRunning) {
                 XrayManager.start(this, configJson, { ok, msg ->
@@ -288,6 +296,63 @@ class MyVpnService : VpnService() {
         }
     }
 
+    /**
+     * Resolve the proxy server hostname before establishing/restarting the VPN.
+     * Only the transport destination is replaced; TLS/Reality SNI and WS Host
+     * settings are deliberately left intact in streamSettings.
+     */
+    private fun resolveProxyBootstrapAddress(configJson: String): String {
+        return try {
+            val root = JSONObject(configJson)
+            val outbounds = root.optJSONArray("outbounds") ?: return configJson
+            var addressObject: JSONObject? = null
+            var addressKey = "address"
+
+            for (i in 0 until outbounds.length()) {
+                val outbound = outbounds.optJSONObject(i) ?: continue
+                if (outbound.optString("tag") != "proxy") continue
+                val settings = outbound.optJSONObject("settings") ?: break
+                val vnext = settings.optJSONArray("vnext")
+                if (vnext != null && vnext.length() > 0) {
+                    addressObject = vnext.optJSONObject(0)
+                } else {
+                    val servers = settings.optJSONArray("servers")
+                    if (servers != null && servers.length() > 0) {
+                        addressObject = servers.optJSONObject(0)
+                    }
+                }
+                break
+            }
+
+            val target = addressObject ?: return configJson
+            val host = target.optString(addressKey).trim()
+            if (host.isEmpty() || host.matches(Regex("^[0-9.]+$")) || host.contains(':')) {
+                return configJson
+            }
+
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val active = cm.activeNetwork
+            val resolved = try {
+                if (active != null) active.getAllByName(host) else InetAddress.getAllByName(host)
+            } catch (t: Throwable) {
+                log("[DNS] Android bootstrap lookup failed for $host: ${t.javaClass.simpleName}: ${t.message}")
+                emptyArray<InetAddress>()
+            }
+            val ipv4 = resolved.firstOrNull { it is java.net.Inet4Address }
+            if (ipv4 == null) {
+                log("[DNS] No IPv4 bootstrap address for $host; keeping hostname")
+                return configJson
+            }
+
+            target.put(addressKey, ipv4.hostAddress)
+            log("[DNS] Bootstrap resolved $host -> ${ipv4.hostAddress}; TLS/Reality serverName preserved")
+            root.toString()
+        } catch (t: Throwable) {
+            log("[DNS] Bootstrap address preparation failed: ${t.javaClass.simpleName}: ${t.message}")
+            configJson
+        }
+    }
+
     private fun startWatchdog() {
         stopWatchdog()
         watchdogRunning = true
@@ -358,12 +423,13 @@ class MyVpnService : VpnService() {
                         val parsed = ConfigBuilder.parseWithIndex(
                             this, input, currentIndex, VpnState.currentFragmentProfile
                         )
-                        File(filesDir, "xray_config.json").writeText(parsed.configJson)
+                        val failoverConfig = resolveProxyBootstrapAddress(parsed.configJson)
+                        File(filesDir, "xray_config.json").writeText(failoverConfig)
 
                         XrayManager.stop()
                         Thread.sleep(800)
 
-                        XrayManager.start(this, parsed.configJson, { ok, msg ->
+                        XrayManager.start(this, failoverConfig, { ok, msg ->
                             log("[Watchdog] Xray start attempt $attempt: $ok $msg")
                         }, { line -> log(line) })
 
@@ -398,11 +464,19 @@ class MyVpnService : VpnService() {
         try {
             val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
             netSeen = false
+            lastDefaultNetworkHandle = null
             val cb = object : ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: Network) {
-                    val first = !netSeen
-                    netSeen = true
-                    if (first) return
+                    // Ignore callbacks for networks that are not currently the
+                    // app's active default network (including VPN transition noise).
+                    val activeHandle = cm.activeNetwork?.networkHandle ?: return
+                    if (network.networkHandle != activeHandle) return
+                    synchronized(this@MyVpnService) {
+                        val previous = lastDefaultNetworkHandle
+                        lastDefaultNetworkHandle = activeHandle
+                        netSeen = true
+                        if (previous == null || previous == activeHandle) return
+                    }
                     if (VpnState.connected) handleNetworkChanged()
                 }
 
@@ -424,6 +498,8 @@ class MyVpnService : VpnService() {
     private fun unregisterNetworkCallback() {
         val cb = netCallback ?: return
         netCallback = null
+        netSeen = false
+        lastDefaultNetworkHandle = null
         try {
             val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
             cm.unregisterNetworkCallback(cb)
@@ -447,7 +523,9 @@ class MyVpnService : VpnService() {
                 }
                 XrayManager.stop()
                 Thread.sleep(600)
-                XrayManager.start(this, cfgFile.readText(), { ok, msg ->
+                val refreshedConfig = resolveProxyBootstrapAddress(cfgFile.readText())
+                cfgFile.writeText(refreshedConfig)
+                XrayManager.start(this, refreshedConfig, { ok, msg ->
                     log("[Net] Xray restart -> ok=$ok msg=$msg")
                 }, { line -> log(line) })
 

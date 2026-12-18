@@ -475,10 +475,11 @@ object ConfigBuilder {
 
         root.put("dns", JSONObject().apply {
             put("servers", JSONArray().apply {
-                // DoH مستقیم (بدون عبور از پروکسی) تا حلقه DNS و timeout پیش نیاید
-                put("https+local://1.1.1.1/dns-query")
-                put("https+local://8.8.8.8/dns-query")
-                put("localhost")
+                // Use plain DNS over UDP for bootstrap. The previous DoH endpoints
+                // were failing TLS validation on some Android devices, while the
+                // localhost fallback pointed to ::1:53 where no resolver listens.
+                put("1.1.1.1")
+                put("8.8.8.8")
             })
             put("queryStrategy", "UseIPv4")
         })
@@ -554,6 +555,16 @@ object ConfigBuilder {
                     put("type", "field")
                     put("ip", JSONArray().apply { put("::/0") })
                     put("outboundTag", "block")
+                })
+                // Keep bootstrap DNS requests on the underlying network. This avoids
+                // routing the resolver through the proxy whose hostname it must resolve.
+                put(JSONObject().apply {
+                    put("type", "field")
+                    put("ip", JSONArray().apply {
+                        put("1.1.1.1/32")
+                        put("8.8.8.8/32")
+                    })
+                    put("outboundTag", "direct")
                 })
                 // IPهای داخلی و خصوصی مستقیم
                 put(JSONObject().apply {
