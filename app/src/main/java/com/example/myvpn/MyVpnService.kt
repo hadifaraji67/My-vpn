@@ -89,6 +89,11 @@ class MyVpnService : VpnService() {
         VpnState.connected = connected
         VpnState.statusText = text
         VpnState.onStatusChanged?.invoke(connected, text)
+        try {
+            android.service.quicksettings.TileService.requestListeningState(
+                this, android.content.ComponentName(this, VpnTileService::class.java)
+            )
+        } catch (_: Throwable) {}
     }
 
     private fun startForegroundNotification() {
@@ -583,8 +588,12 @@ class MyVpnService : VpnService() {
     // وقتی کاربر VPN را از تنظیمات اندروید قطع کند یا سیستم مجوز را پس بگیرد
     override fun onRevoke() {
         log("[VPN] onRevoke: VPN permission revoked")
-        stopVpn()
-        super.onRevoke()
+        // روی صف چرخه‌عمر اجرا می‌شود تا ترد اصلی پشت قفل راه‌اندازی بلاک نشود
+        try {
+            lifecycleExecutor.execute { stopVpn() }
+        } catch (_: Throwable) {
+            stopVpn()
+        }
     }
 
     private fun stopVpn() {

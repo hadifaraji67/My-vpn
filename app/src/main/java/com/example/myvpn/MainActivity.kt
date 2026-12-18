@@ -32,6 +32,12 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.GravityCompat
 import androidx.drawerlayout.widget.DrawerLayout
+import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import java.util.concurrent.TimeUnit
 import com.google.android.material.button.MaterialButtonToggleGroup
 import java.io.File
 import java.net.InetSocketAddress
@@ -144,6 +150,7 @@ class MainActivity : AppCompatActivity() {
 
         requestNotificationPermissionIfNeeded()
         drawerLayout = findViewById(R.id.drawerLayout)
+        scheduleSubscriptionRefresh()
 
         statusBadge = findViewById(R.id.statusBadge)
         statusDot = findViewById(R.id.statusDot)
@@ -375,7 +382,15 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this, "اول یک بار «پینگ همه» را بزن", Toast.LENGTH_LONG).show()
                 return@setOnClickListener
             }
-            val fastest = results.firstOrNull { it.success }
+            val alive = results.filter { it.success }
+            val best = alive.firstOrNull()
+            val bestMs = best?.pingMs ?: 0L
+            // نود علاقه‌مندی اگر پینگش خیلی بدتر از بهترین نبود اولویت دارد
+            val favPick = alive.firstOrNull {
+                NodeStore.isFavorite(this, NodeStore.key(it.address, it.port)) &&
+                    (it.pingMs ?: Long.MAX_VALUE) <= bestMs * 2 + 150
+            }
+            val fastest = favPick ?: best
             if (fastest == null) {
                 Toast.makeText(this, "هیچ نودی جواب نداد", Toast.LENGTH_LONG).show()
                 return@setOnClickListener
@@ -464,6 +479,7 @@ class MainActivity : AppCompatActivity() {
 
                 val results = NodePinger.pingAll(sorted, 3000)
                 lastPingResults = results
+                NodeStore.savePings(this, results)
 
                 runOnUiThread {
                     pingAllResultsText.text = "این تست فقط باز بودن پورت TCP را می‌سنجد؛ سلامت پروکسی پس از اتصال بررسی می‌شود:"
@@ -475,7 +491,11 @@ class MainActivity : AppCompatActivity() {
                         if (aliveCount > 0) c(R.color.ok_text) else c(R.color.err_text)
                     )
 
-                    for ((displayIndex, r) in results.withIndex()) {
+                    val ordered = results.sortedByDescending {
+                        NodeStore.isFavorite(this@MainActivity, NodeStore.key(it.address, it.port))
+                    }
+                    for ((displayIndex, r) in ordered.withIndex()) {
+                        val nodeKey = NodeStore.key(r.address, r.port)
                         val row = LinearLayout(this@MainActivity).apply {
                             orientation = LinearLayout.HORIZONTAL
                             gravity = Gravity.CENTER_VERTICAL
@@ -508,12 +528,26 @@ class MainActivity : AppCompatActivity() {
                             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                         }
                         val latency = TextView(this@MainActivity).apply {
-                            text = if (r.success) "TCP ${r.pingMs} ms" else "پورت بسته/خطا"
+                            val lastGood = NodeStore.lastGoodPing(this@MainActivity, nodeKey)
+                            text = if (r.success) "TCP ${r.pingMs} ms"
+                            else if (lastGood != null) "پورت بسته (آخرین: $lastGood ms)"
+                            else "پورت بسته/خطا"
                             textSize = 13f
                             setTypeface(typeface, Typeface.BOLD)
                             setTextColor(if (r.success) c(R.color.ok_text) else c(R.color.err_text))
                         }
-                        row.addView(icon); row.addView(info); row.addView(latency)
+                        val star = TextView(this@MainActivity).apply {
+                            text = if (NodeStore.isFavorite(this@MainActivity, nodeKey)) "⭐" else "☆"
+                            textSize = 18f
+                            setPadding(dpToPx(8), 0, dpToPx(4), 0)
+                            isClickable = true
+                            setOnClickListener {
+                                val nowFav = NodeStore.toggleFavorite(this@MainActivity, nodeKey)
+                                text = if (nowFav) "⭐" else "☆"
+                                appendLog("[Nodes] $nodeKey " + (if (nowFav) "به علاقه‌مندی‌ها اضافه شد" else "از علاقه‌مندی‌ها حذف شد"))
+                            }
+                        }
+                        row.addView(icon); row.addView(info); row.addView(latency); row.addView(star)
                         pingAllResultsContainer.addView(row)
                     }
 
@@ -631,6 +665,19 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun c(id: Int): Int = ContextCompat.getColor(this, id)
+
+    private fun scheduleSubscriptionRefresh() {
+        try {
+            val request = PeriodicWorkRequestBuilder<SubscriptionRefreshWorker>(6, TimeUnit.HOURS)
+                .setConstraints(
+                    Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+                )
+                .build()
+            WorkManager.getInstance(applicationContext).enqueueUniquePeriodicWork(
+                "subscription_refresh", ExistingPeriodicWorkPolicy.KEEP, request
+            )
+        } catch (_: Throwable) {}
+    }
 
     private fun setMainConnectedUi() {
         findViewById<View>(R.id.powerRing)?.setBackgroundResource(R.drawable.bg_power_outer_on)

@@ -44,9 +44,17 @@ jobs:
           yes | sdkmanager --licenses > /dev/null 2>&1 || true
           sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0" "ndk;26.1.10909125" > /dev/null 2>&1 || true
 
-      - name: Ensure fixed signing keystore
+      - name: Prepare signing keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
-          if [ ! -f app/myvpn.keystore ]; then
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > app/myvpn.keystore
+            echo "Keystore restored from GitHub Secret"
+          elif [ -f app/myvpn.keystore ]; then
+            echo "Using keystore from repository"
+          else
+            echo "::warning::No keystore found; generating a NEW one. APKs signed with it cannot update older installs."
             keytool -genkeypair -v \
               -keystore app/myvpn.keystore \
               -alias myvpn \
@@ -56,19 +64,10 @@ jobs:
           fi
           ls -lh app/myvpn.keystore
 
-      - name: Download geoip assets
-        run: |
-          mkdir -p app/src/main/assets
-          curl -sL -o app/src/main/assets/geoip.dat https://github.com/v2fly/geoip/releases/latest/download/geoip.dat || true
-          ls -lh app/src/main/assets/geoip.dat || true
-
       - name: Download Xray core binary
         run: |
           mkdir -p app/src/main/jniLibs/arm64-v8a
-          curl -sL https://api.github.com/repos/XTLS/Xray-core/releases/latest -o /tmp/xray_release.json
-          XRAY_URL=$(grep -oE '"browser_download_url": *"[^"]*Xray-linux-arm64-v8a\.zip"' /tmp/xray_release.json | head -n 1 | sed -E 's/.*"(https:[^"]*)".*/\1/')
-          echo "XRAY_URL=$XRAY_URL"
-          curl -L -o /tmp/xray.zip "$XRAY_URL"
+          curl -fL --retry 3 -o /tmp/xray.zip https://github.com/XTLS/Xray-core/releases/latest/download/Xray-linux-arm64-v8a.zip
           unzip -oq /tmp/xray.zip -d /tmp/xray_out
           cp /tmp/xray_out/xray app/src/main/jniLibs/arm64-v8a/libxray.so
           mkdir -p app/src/main/assets
@@ -120,6 +119,9 @@ jobs:
         env:
           VERSION_CODE: ${{ github.run_number }}
           VERSION_NAME: 1.0.${{ github.run_number }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: gradle assembleRelease --stacktrace --no-daemon
 
       - name: Rename APK

@@ -1,0 +1,79 @@
+package com.example.myvpn
+
+import android.content.Context
+import org.json.JSONObject
+
+object NodeStore {
+    private const val PREFS = "myvpn_nodes"
+    private const val KEY_FAV = "favorites"
+    private const val KEY_PINGS = "last_pings"
+    private const val MAX_PINGS = 300
+
+    fun key(address: String, port: Int): String = "$address:$port"
+
+    fun favorites(context: Context): Set<String> {
+        val set = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getStringSet(KEY_FAV, emptySet()) ?: emptySet()
+        return HashSet(set)
+    }
+
+    fun isFavorite(context: Context, key: String): Boolean = favorites(context).contains(key)
+
+    // خروجی: وضعیت جدید (true = علاقه‌مندی شد)
+    fun toggleFavorite(context: Context, key: String): Boolean {
+        val set = favorites(context).toMutableSet()
+        val nowFav: Boolean
+        if (set.contains(key)) {
+            set.remove(key)
+            nowFav = false
+        } else {
+            set.add(key)
+            nowFav = true
+        }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putStringSet(KEY_FAV, HashSet(set))
+            .apply()
+        return nowFav
+    }
+
+    fun savePings(context: Context, results: List<NodePinger.Result>) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val obj = try {
+            JSONObject(prefs.getString(KEY_PINGS, "{}") ?: "{}")
+        } catch (_: Throwable) {
+            JSONObject()
+        }
+        val now = System.currentTimeMillis()
+        val currentKeys = HashSet<String>()
+        for (r in results) {
+            val k = key(r.address, r.port)
+            currentKeys.add(k)
+            val ms = r.pingMs
+            if (r.success && ms != null) {
+                obj.put(k, JSONObject().put("ms", ms).put("t", now))
+            }
+        }
+        if (obj.length() > MAX_PINGS) {
+            val keys = ArrayList<String>()
+            val it = obj.keys()
+            while (it.hasNext()) keys.add(it.next())
+            for (k in keys) {
+                if (obj.length() <= MAX_PINGS) break
+                if (!currentKeys.contains(k)) obj.remove(k)
+            }
+        }
+        prefs.edit().putString(KEY_PINGS, obj.toString()).apply()
+    }
+
+    // آخرین پینگ موفق این نود (میلی‌ثانیه) یا null
+    fun lastGoodPing(context: Context, key: String): Long? {
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_PINGS, null) ?: return null
+        return try {
+            val o = JSONObject(raw).optJSONObject(key) ?: return null
+            o.optLong("ms", -1L).takeIf { it >= 0 }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+}

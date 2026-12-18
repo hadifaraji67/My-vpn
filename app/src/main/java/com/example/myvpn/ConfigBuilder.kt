@@ -37,29 +37,42 @@ object ConfigBuilder {
         } else if (rotate) {
             currentIndex = (currentIndex + 1) % sorted.size
         }
-        return parseWithIndex(context, input, currentIndex, fragmentProfile)
+        return parseWithIndex(context, input, currentIndex, fragmentProfile, skipInvalid = true)
     }
 
     fun parseWithIndex(
         context: Context?,
         input: String,
         index: Int,
-        fragmentProfile: String = "normal"
+        fragmentProfile: String = "normal",
+        skipInvalid: Boolean = false
     ): ParsedConfig {
         val links = extractAllLinksWithCache(context, input)
         if (links.isEmpty()) throw IllegalArgumentException("لینک معتبر VLESS/VMess/Trojan/SS پیدا نشد")
         val sorted = sortLinks(links)
         val actualIndex = index.coerceIn(0, sorted.size - 1)
-        val chosen = sorted[actualIndex]
-        val built = buildLink(chosen, fragmentProfile)
-        return ParsedConfig(
-            configJson = built.json,
-            address = built.address,
-            port = built.port,
-            protocol = built.protocol,
-            nodeIndex = actualIndex + 1,
-            totalNodes = sorted.size
-        )
+        // اتصال خودکار: اگر نود انتخابی نامعتبر بود (مثلاً VLESS بدون TLS روی IP عمومی)، نود معتبر بعدی را برمی‌دارد.
+        // انتخاب دستی کاربر: خطا را همان‌جا نشان می‌دهد.
+        val attempts = if (skipInvalid) sorted.size else 1
+        var firstError: Throwable? = null
+        for (offset in 0 until attempts) {
+            val tryIndex = (actualIndex + offset) % sorted.size
+            try {
+                val built = buildLink(sorted[tryIndex], fragmentProfile)
+                if (offset > 0) currentIndex = tryIndex
+                return ParsedConfig(
+                    configJson = built.json,
+                    address = built.address,
+                    port = built.port,
+                    protocol = built.protocol,
+                    nodeIndex = tryIndex + 1,
+                    totalNodes = sorted.size
+                )
+            } catch (e: IllegalArgumentException) {
+                if (firstError == null) firstError = e
+            }
+        }
+        throw firstError ?: IllegalArgumentException("نود معتبری پیدا نشد")
     }
 
     fun extractAllLinks(input: String): List<String> {
@@ -121,6 +134,10 @@ object ConfigBuilder {
             if (link.contains("security=reality")) score += 200
             if (link.contains("flow=xtls-rprx-vision")) score += 120
             if (link.contains("security=tls")) score += 60
+            // VLESS بدون TLS/Reality رمزنگاری ندارد؛ آخر لیست می‌رود
+            if (link.startsWith("vless://") &&
+                !link.contains("security=tls") && !link.contains("security=reality")
+            ) score -= 150
             score
         }
     }

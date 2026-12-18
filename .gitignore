@@ -11,29 +11,8 @@ captures/
 *.aab
 *.keystore
 !debug.keystore
-!app/myvpn.keystore
 !app/libs/
 !app/src/main/jniLibs/
-
-# MyVPN signing keys and secrets
-*.keystore
-*.jks
-*.p12
-*.pfx
-.env
-.env.*
-key.properties
-secrets.properties
-
-# MyVPN signing keys and secrets
-*.keystore
-*.jks
-*.p12
-*.pfx
-.env
-.env.*
-key.properties
-secrets.properties
 
 # Signing keys and secrets
 *.keystore
