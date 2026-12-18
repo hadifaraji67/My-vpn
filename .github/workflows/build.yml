@@ -56,6 +56,12 @@ jobs:
           fi
           ls -lh app/myvpn.keystore
 
+      - name: Download geoip assets
+        run: |
+          mkdir -p app/src/main/assets
+          curl -sL -o app/src/main/assets/geoip.dat https://github.com/v2fly/geoip/releases/latest/download/geoip.dat || true
+          ls -lh app/src/main/assets/geoip.dat || true
+
       - name: Download Xray core binary
         run: |
           mkdir -p app/src/main/jniLibs/arm64-v8a
@@ -80,17 +86,21 @@ jobs:
           echo "Using NDK: $NDK_DIR"
 
           TMPDIR=$(mktemp -d)
-          cd "$TMPDIR"
-          git clone --recursive https://github.com/heiher/hev-socks5-tunnel.git hev
-          cd hev
+          git clone --recursive --depth 1 https://github.com/heiher/hev-socks5-tunnel.git "$TMPDIR/hev"
+          cd "$TMPDIR/hev"
 
           cp "$WORKSPACE/app/src/main/jni/hev_jni.c" src/hev_jni.c
 
           if ! grep -q 'hev_jni.c' Android.mk; then
-            sed -i '/LOCAL_MODULE := hev-socks5-tunnel/a LOCAL_SRC_FILES += src/hev_jni.c' Android.mk
+            sed -i '/include \$(BUILD_SHARED_LIBRARY)/i LOCAL_SRC_FILES += src/hev_jni.c\nLOCAL_LDLIBS += -llog' Android.mk
           fi
 
+          echo "--- Android.mk tail ---"
+          tail -n 15 Android.mk
+
           "$NDK_DIR/ndk-build" \
+            NDK_PROJECT_PATH="$TMPDIR/hev" \
+            APP_BUILD_SCRIPT="$TMPDIR/hev/Android.mk" \
             APP_ABI=arm64-v8a \
             APP_PLATFORM=android-24 \
             NDK_OUT="$TMPDIR/obj" \
@@ -101,6 +111,7 @@ jobs:
           ls -lh "$WORKSPACE/app/src/main/jniLibs/arm64-v8a/libhev-socks5-tunnel.so"
           nm -D "$WORKSPACE/app/src/main/jniLibs/arm64-v8a/libhev-socks5-tunnel.so" | grep -i 'HevBridge' || echo "WARN: HevBridge symbol not found!"
           cd "$WORKSPACE"
+          rm -rf "$TMPDIR"
 
       - name: Build Release APK
         env:

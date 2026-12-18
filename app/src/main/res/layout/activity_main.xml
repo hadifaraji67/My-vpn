@@ -6,7 +6,7 @@
     android:layout_height="match_parent"
     android:layoutDirection="ltr">
 
-    <!-- =================== محتوای اصلی (داشبورد) =================== -->
+    <!-- =================== محتوای اصلی =================== -->
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent">
@@ -54,7 +54,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="center_horizontal"
-                android:layout_marginTop="24dp"
+                android:layout_marginTop="20dp"
                 android:background="@drawable/bg_status_pill"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
@@ -78,12 +78,56 @@
                     android:textStyle="bold" />
             </LinearLayout>
 
+            <!-- چیپ‌های وضعیت زنده (Fragment / Failover / Ping) -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:gravity="center_horizontal"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/chipFragmentText"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="6dp"
+                    android:background="@drawable/bg_status_pill"
+                    android:paddingHorizontal="10dp"
+                    android:paddingVertical="4dp"
+                    android:text="Fragment: روشن"
+                    android:textColor="#2E7D32"
+                    android:textSize="11sp" />
+
+                <TextView
+                    android:id="@+id/chipFailoverText"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="6dp"
+                    android:background="@drawable/bg_status_pill"
+                    android:paddingHorizontal="10dp"
+                    android:paddingVertical="4dp"
+                    android:text="Failover: روشن"
+                    android:textColor="#2E7D32"
+                    android:textSize="11sp" />
+
+                <TextView
+                    android:id="@+id/chipPingText"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_status_pill"
+                    android:paddingHorizontal="10dp"
+                    android:paddingVertical="4dp"
+                    android:text="Ping: -"
+                    android:textColor="#616161"
+                    android:textSize="11sp" />
+            </LinearLayout>
+
             <!-- تایمر -->
             <TextView
                 android:id="@+id/connectionTimeText"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
+                android:layout_marginTop="12dp"
                 android:fontFamily="sans-serif-light"
                 android:gravity="center"
                 android:text="00:00:00"
@@ -109,8 +153,8 @@
                 android:gravity="center">
 
                 <FrameLayout
-                    android:layout_width="240dp"
-                    android:layout_height="240dp"
+                    android:layout_width="230dp"
+                    android:layout_height="230dp"
                     android:background="@drawable/bg_power_outer"
                     android:padding="24dp">
 
@@ -301,7 +345,6 @@
                 android:layout_height="match_parent"
                 android:orientation="vertical">
 
-                <!-- هدر صفحه تنظیمات -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -332,7 +375,6 @@
                         android:textStyle="bold" />
                 </LinearLayout>
 
-                <!-- محتوای صفحات -->
                 <ScrollView
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
@@ -477,6 +519,14 @@
                                     android:padding="14dp">
 
                                     <CheckBox
+                                        android:id="@+id/autoFailoverCheck"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:checked="true"
+                                        android:text="جابجایی خودکار نود در صورت قطعی اتصال (Auto-Failover)"
+                                        android:textColor="@color/text_dark" />
+
+                                    <CheckBox
                                         android:id="@+id/fragmentCheck"
                                         android:layout_width="match_parent"
                                         android:layout_height="wrap_content"
@@ -498,7 +548,7 @@
                                         android:layout_height="wrap_content"
                                         android:layout_marginTop="6dp"
                                         android:lineSpacingExtra="4dp"
-                                        android:text="• DNS: 1.1.1.1 و 8.8.8.8 (با دفع DNS Poisoning)\n• IPv4 اجباری برای پایداری در شبکه موبایل\n• سایت‌های .ir و IPهای داخلی مستقیم (بدون عبور از تونل)\n• Fragment با packets=1-1، length=100-200، interval=1-1\n• ترافیک DNS از طریق dns-out هدایت می‌شود"
+                                        android:text="• DNS: 1.1.1.1 و 8.8.8.8 (از طریق تونل برای عبور از Poisoning ایران)\n• IPv4 اجباری برای پایداری در شبکه موبایل\n• سایت‌های .ir و IPهای داخلی مستقیم (بدون عبور از تونل)\n• Fragment با packets=1-1، length=100-200، interval=1-1\n• Watchdog هر ۱۰ ثانیه سلامت اتصال را بررسی می‌کند\n• Kill Switch: در صورت قطعی، TUN باز می‌ماند تا IP لو نرود"
                                         android:textColor="@color/text_muted"
                                         android:textSize="12sp" />
                                 </LinearLayout>
@@ -546,7 +596,7 @@
                                     <LinearLayout
                                         android:layout_width="match_parent"
                                         android:layout_height="wrap_content"
-                                        android:layout_marginTop="14dp"
+                                        android:layout_marginTop="12dp"
                                         android:orientation="horizontal">
 
                                         <com.google.android.material.button.MaterialButton
@@ -555,7 +605,7 @@
                                             android:layout_height="wrap_content"
                                             android:layout_weight="1"
                                             android:layout_marginEnd="6dp"
-                                            android:text="تست IP از طریق تونل"
+                                            android:text="تست IP"
                                             app:backgroundTint="@color/primary"
                                             app:cornerRadius="10dp" />
 
@@ -564,15 +614,50 @@
                                             android:layout_width="0dp"
                                             android:layout_height="wrap_content"
                                             android:layout_weight="1"
+                                            android:layout_marginEnd="6dp"
                                             android:text="پینگ نود"
                                             app:backgroundTint="@color/primary"
                                             app:cornerRadius="10dp" />
+
+                                        <com.google.android.material.button.MaterialButton
+                                            android:id="@+id/pingAllButton"
+                                            android:layout_width="0dp"
+                                            android:layout_height="wrap_content"
+                                            android:layout_weight="1"
+                                            android:text="پینگ همه"
+                                            app:backgroundTint="@color/primary"
+                                            app:cornerRadius="10dp" />
                                     </LinearLayout>
+
+                                    <TextView
+                                        android:id="@+id/pingAllResultsText"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="10dp"
+                                        android:text="برای تست همه نودها روی «پینگ همه» بزنید؛ روی هر نود بزنید تا مستقیم وصل شوید."
+                                        android:textColor="@color/text_muted"
+                                        android:textSize="11sp" />
+
+                                    <LinearLayout
+                                        android:id="@+id/pingAllResultsContainer"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="6dp"
+                                        android:orientation="vertical" />
+
+                                    <com.google.android.material.button.MaterialButton
+                                        android:id="@+id/connectFastestButton"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="10dp"
+                                        android:text="اتصال به سریع‌ترین نود"
+                                        app:backgroundTint="@color/accent"
+                                        app:cornerRadius="10dp" />
                                 </LinearLayout>
                             </com.google.android.material.card.MaterialCardView>
                         </LinearLayout>
 
-                        <!-- صفحه ۴: کنترل هسته Xray -->
+                        <!-- صفحه ۴: کنترل هسته -->
                         <LinearLayout
                             android:id="@+id/pageCore"
                             android:layout_width="match_parent"
@@ -595,10 +680,10 @@
                                     <TextView
                                         android:layout_width="match_parent"
                                         android:layout_height="wrap_content"
+                                        android:lineSpacingExtra="4dp"
                                         android:text="در این بخش می‌توانید هسته Xray را به‌صورت دستی فقط روی SOCKS5 محلی (127.0.0.1:10808) روشن یا خاموش کنید. برای VPN کل گوشی از دکمه پاور در صفحه اصلی استفاده کنید."
                                         android:textColor="@color/text_dark"
-                                        android:textSize="13sp"
-                                        android:lineSpacingExtra="4dp" />
+                                        android:textSize="13sp" />
 
                                     <LinearLayout
                                         android:layout_width="match_parent"
@@ -612,7 +697,7 @@
                                             android:layout_height="wrap_content"
                                             android:layout_weight="1"
                                             android:layout_marginEnd="6dp"
-                                            android:text="روشن کردن هسته Xray"
+                                            android:text="روشن کردن هسته"
                                             app:backgroundTint="@color/primary"
                                             app:cornerRadius="10dp" />
 
@@ -826,7 +911,7 @@
                                         android:layout_height="wrap_content"
                                         android:layout_marginTop="12dp"
                                         android:lineSpacingExtra="4dp"
-                                        android:text="کلاینت اندروید مبتنی بر هسته Xray برای عبور پایدار از فیلترینگ در ایران.\n\nویژگی‌ها:\n• پشتیبانی از VLESS (با Reality و Vision)، VMess، Trojan و Shadowsocks\n• Fragment برای مقابله با DPI\n• مسیریابی مستقیم سایت‌های ایرانی\n• DNS تمیز و دفع Poisoning\n• VPN کل گوشی با hev-socks5-tunnel\n• بروزرسانی خودکار از گیت‌هاب\n\nمخزن گیت‌هاب: hadifaraji67/My-vpn"
+                                        android:text="کلاینت اندروید مبتنی بر هسته Xray برای عبور پایدار از فیلترینگ در ایران.\n\nویژگی‌ها:\n• پشتیبانی از VLESS (Reality و Vision)، VMess، Trojan و Shadowsocks\n• Fragment برای مقابله با DPI\n• مسیریابی مستقیم سایت‌های ایرانی و DNS از طریق تونل\n• VPN کل گوشی با hev-socks5-tunnel\n• Watchdog، Kill Switch و Auto-Failover\n• پینگ موازی همه نودها و اتصال سریع به بهترین نود\n• بروزرسانی خودکار از گیت‌هاب\n\nمخزن گیت‌هاب: hadifaraji67/My-vpn"
                                         android:textColor="@color/text_dark"
                                         android:textSize="13sp" />
                                 </LinearLayout>
@@ -897,7 +982,6 @@
                 android:layout_marginBottom="12dp"
                 android:background="#E0E0E0" />
 
-            <!-- آیتم ۱: اشتراک و انتخاب نود -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/menuSubscription"
                 android:layout_width="match_parent"
@@ -953,7 +1037,6 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- آیتم ۲: تنظیمات اتصال -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/menuConnection"
                 android:layout_width="match_parent"
@@ -996,7 +1079,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Fragment، DNS، IPv4 و مسیریابی ایران"
+                            android:text="Fragment، Auto-Failover، DNS و مسیریابی"
                             android:textColor="@color/text_muted"
                             android:textSize="11sp" />
                     </LinearLayout>
@@ -1009,7 +1092,6 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- آیتم ۳: تست اتصال و پینگ -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/menuTest"
                 android:layout_width="match_parent"
@@ -1052,7 +1134,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="تست IP خروجی و زمان پاسخ نود"
+                            android:text="تست IP، پینگ تکی و پینگ موازی همه نودها"
                             android:textColor="@color/text_muted"
                             android:textSize="11sp" />
                     </LinearLayout>
@@ -1065,7 +1147,6 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- آیتم ۴: کنترل هسته Xray -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/menuCore"
                 android:layout_width="match_parent"
@@ -1121,7 +1202,6 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- آیتم ۵: لاگ زنده -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/menuLog"
                 android:layout_width="match_parent"
@@ -1177,7 +1257,6 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- آیتم ۶: بروزرسانی -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/menuUpdate"
                 android:layout_width="match_parent"
@@ -1233,7 +1312,6 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- آیتم ۷: درباره -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/menuAbout"
                 android:layout_width="match_parent"

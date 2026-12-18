@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.net.TrafficStats
 import android.net.VpnService
 import android.os.Build
@@ -13,11 +14,13 @@ import android.os.Handler
 import android.os.Looper
 import android.text.Editable
 import android.text.TextWatcher
+import android.view.Gravity
 import android.view.View
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.ImageButton
+import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
@@ -47,6 +50,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var powerButton: ImageButton
     private lateinit var serverBar: View
 
+    private lateinit var chipFragmentText: TextView
+    private lateinit var chipFailoverText: TextView
+    private lateinit var chipPingText: TextView
+
     private lateinit var detailOverlay: View
     private lateinit var detailTitleText: TextView
     private lateinit var detailBackButton: ImageButton
@@ -63,6 +70,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var testResultText: TextView
     private lateinit var pingResultText: TextView
     private lateinit var pingAllResultsText: TextView
+    private lateinit var pingAllResultsContainer: LinearLayout
     private lateinit var connectFastestButton: Button
     private lateinit var pingAllButton: Button
     private lateinit var logText: TextView
@@ -144,6 +152,10 @@ class MainActivity : AppCompatActivity() {
         powerButton = findViewById(R.id.powerButton)
         serverBar = findViewById(R.id.serverBar)
 
+        chipFragmentText = findViewById(R.id.chipFragmentText)
+        chipFailoverText = findViewById(R.id.chipFailoverText)
+        chipPingText = findViewById(R.id.chipPingText)
+
         detailOverlay = findViewById(R.id.detailOverlay)
         detailTitleText = findViewById(R.id.detailTitleText)
         detailBackButton = findViewById(R.id.detailBackButton)
@@ -160,6 +172,7 @@ class MainActivity : AppCompatActivity() {
         testResultText = findViewById(R.id.testResultText)
         pingResultText = findViewById(R.id.pingResultText)
         pingAllResultsText = findViewById(R.id.pingAllResultsText)
+        pingAllResultsContainer = findViewById(R.id.pingAllResultsContainer)
         connectFastestButton = findViewById(R.id.connectFastestButton)
         pingAllButton = findViewById(R.id.pingAllButton)
         logText = findViewById(R.id.logText)
@@ -209,6 +222,8 @@ class MainActivity : AppCompatActivity() {
         fragCheck.isChecked = prefs.getBoolean("fragment_enabled", true)
         autoFailoverCheck.isChecked = prefs.getBoolean("auto_failover", true)
 
+        updateStatusChips()
+
         linkInput.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
@@ -219,10 +234,12 @@ class MainActivity : AppCompatActivity() {
 
         fragCheck.setOnCheckedChangeListener { _, isChecked ->
             prefs.edit().putBoolean("fragment_enabled", isChecked).apply()
+            updateStatusChips()
         }
 
         autoFailoverCheck.setOnCheckedChangeListener { _, isChecked ->
             prefs.edit().putBoolean("auto_failover", isChecked).apply()
+            updateStatusChips()
         }
 
         VpnState.onLog = { line ->
@@ -282,9 +299,11 @@ class MainActivity : AppCompatActivity() {
             nodeDetailText.text = "هنوز نودی انتخاب نشده"
             testResultText.text = "نتیجه تست اتصال: -"
             pingResultText.text = "پینگ نود: -"
-            pingAllResultsText.text = "نتیجه پینگ نودها اینجا نمایش داده می‌شود"
+            pingAllResultsText.text = "برای تست همه نودها روی «پینگ همه» بزنید؛ روی هر نود بزنید تا مستقیم وصل شوید."
+            pingAllResultsContainer.removeAllViews()
             lastParsed = null
             lastPingResults = null
+            updateStatusChips()
             appendLog("[UI] کادر ورودی پاک شد")
         }
 
@@ -309,7 +328,7 @@ class MainActivity : AppCompatActivity() {
         connectFastestButton.setOnClickListener {
             val results = lastPingResults
             if (results.isNullOrEmpty()) {
-                Toast.makeText(this, "اول یک بار «پینگ همه نودها» را بزن", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "اول یک بار «پینگ همه» را بزن", Toast.LENGTH_LONG).show()
                 return@setOnClickListener
             }
             val fastest = results.firstOrNull { it.success }
@@ -350,6 +369,17 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun updateStatusChips() {
+        val fragOn = fragCheck.isChecked
+        val failoverOn = autoFailoverCheck.isChecked
+
+        chipFragmentText.text = if (fragOn) "Fragment: روشن" else "Fragment: خاموش"
+        chipFragmentText.setTextColor(if (fragOn) Color.parseColor("#2E7D32") else Color.parseColor("#757575"))
+
+        chipFailoverText.text = if (failoverOn) "Failover: روشن" else "Failover: خاموش"
+        chipFailoverText.setTextColor(if (failoverOn) Color.parseColor("#2E7D32") else Color.parseColor("#757575"))
+    }
+
     private fun pingAllNodes() {
         val raw = linkInput.text.toString().trim()
         if (raw.isEmpty()) {
@@ -358,6 +388,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         pingAllResultsText.text = "در حال پینگ همه نودها..."
+        pingAllResultsContainer.removeAllViews()
         connectFastestButton.isEnabled = false
 
         Thread {
@@ -378,17 +409,67 @@ class MainActivity : AppCompatActivity() {
                 val results = NodePinger.pingAll(sorted, 3000)
                 lastPingResults = results
 
-                val sb = StringBuilder()
-                results.forEachIndexed { i, r ->
-                    val status = if (r.success) "${r.pingMs} ms" else "timeout"
-                    val icon = if (r.success) "✅" else "❌"
-                    sb.append("${i + 1}. $icon ${r.protocol} • ${r.address}:${r.port} — $status\n")
-                }
-
                 runOnUiThread {
-                    pingAllResultsText.text = sb.toString().trim()
-                    connectFastestButton.isEnabled = true
-                    appendLog("[PingAll] Done: ${results.size} nodes, ${results.count { it.success }} alive")
+                    pingAllResultsText.text = "روی هر نود بزنید تا مستقیم به آن وصل شوید:"
+                    pingAllResultsContainer.removeAllViews()
+
+                    val aliveCount = results.count { it.success }
+                    chipPingText.text = "Ping: ${results.firstOrNull { it.success }?.pingMs ?: "-"} ms • ${aliveCount}/${results.size} زنده"
+                    chipPingText.setTextColor(
+                        if (aliveCount > 0) Color.parseColor("#2E7D32") else Color.parseColor("#C62828")
+                    )
+
+                    for ((displayIndex, r) in results.withIndex()) {
+                        val row = LinearLayout(this@MainActivity).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            gravity = Gravity.CENTER_VERTICAL
+                            setPadding(16, 14, 16, 14)
+                            layoutParams = LinearLayout.LayoutParams(
+                                LinearLayout.LayoutParams.MATCH_PARENT,
+                                LinearLayout.LayoutParams.WRAP_CONTENT
+                            ).apply {
+                                setMargins(0, 0, 0, 8)
+                            }
+                            background = GradientDrawable().apply {
+                                setColor(if (r.success) Color.parseColor("#F1F8E9") else Color.parseColor("#FFEBEE"))
+                                cornerRadius = 12f
+                                setStroke(1, if (r.success) Color.parseColor("#C5E1A5") else Color.parseColor("#FFCDD2"))
+                            }
+                            isClickable = true
+                            setOnClickListener {
+                                appendLog("[PingAll] User selected node ${r.linkIndex + 1}: ${r.address}:${r.port}")
+                                connectToNodeIndex(raw, r.linkIndex)
+                            }
+                        }
+
+                        val icon = TextView(this@MainActivity).apply {
+                            text = if (r.success) "✅" else "❌"
+                            textSize = 16f
+                            layoutParams = LinearLayout.LayoutParams(dpToPx(28), LinearLayout.LayoutParams.WRAP_CONTENT)
+                        }
+
+                        val info = TextView(this@MainActivity).apply {
+                            text = "${displayIndex + 1}. ${r.protocol} • ${r.address}:${r.port}"
+                            textSize = 13f
+                            setTextColor(Color.parseColor("#1B3A1A"))
+                            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                        }
+
+                        val latency = TextView(this@MainActivity).apply {
+                            text = if (r.success) "${r.pingMs} ms" else "timeout"
+                            textSize = 13f
+                            setTypeface(typeface, android.graphics.Typeface.BOLD)
+                            setTextColor(if (r.success) Color.parseColor("#2E7D32") else Color.parseColor("#C62828"))
+                        }
+
+                        row.addView(icon)
+                        row.addView(info)
+                        row.addView(latency)
+                        pingAllResultsContainer.addView(row)
+                    }
+
+                    connectFastestButton.isEnabled = aliveCount > 0
+                    appendLog("[PingAll] Done: ${results.size} nodes, $aliveCount alive")
                 }
             } catch (e: Throwable) {
                 runOnUiThread {
@@ -399,10 +480,15 @@ class MainActivity : AppCompatActivity() {
         }.start()
     }
 
+    private fun dpToPx(dp: Int): Int {
+        return (dp * resources.displayMetrics.density).toInt()
+    }
+
     private fun connectToNodeIndex(raw: String, index: Int) {
+        detailOverlay.visibility = View.GONE
         if (VpnState.connected || XrayManager.isRunning) {
             stopVpnNow()
-            Thread.sleep(500)
+            Thread.sleep(400)
         }
 
         statusBadge.text = "در حال اتصال"
@@ -577,11 +663,15 @@ class MainActivity : AppCompatActivity() {
                 val ms = System.currentTimeMillis() - start
                 runOnUiThread {
                     pingResultText.text = "پینگ نود (${parsed.address}:${parsed.port}): ${ms} ms ✅"
+                    chipPingText.text = "Ping: ${ms} ms"
+                    chipPingText.setTextColor(Color.parseColor("#2E7D32"))
                     appendLog("[Ping] ${parsed.address}:${parsed.port} -> ${ms}ms")
                 }
             } catch (e: Throwable) {
                 runOnUiThread {
                     pingResultText.text = "پینگ نود ❌ ${e.message}"
+                    chipPingText.text = "Ping: timeout"
+                    chipPingText.setTextColor(Color.parseColor("#C62828"))
                     appendLog("[Ping] FAILED ${parsed.address}:${parsed.port} -> ${e.message}")
                 }
             }
@@ -606,7 +696,6 @@ class MainActivity : AppCompatActivity() {
                 val parsed = ConfigBuilder.parse(raw, fragCheck.isChecked, rotate)
                 lastParsed = parsed
 
-                // ذخیره در VpnState برای Watchdog و Auto-Failover
                 VpnState.currentInput = raw
                 VpnState.currentNodeIndex = parsed.nodeIndex - 1
                 VpnState.currentFragmentEnabled = fragCheck.isChecked

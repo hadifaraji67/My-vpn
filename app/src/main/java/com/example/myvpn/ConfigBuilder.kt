@@ -428,11 +428,11 @@ object ConfigBuilder {
         val root = JSONObject()
         root.put("log", JSONObject().apply { put("loglevel", "info") })
 
-        // DNS: DoH برای resolve آدرس سرور پروکسی (رفع مشکل DNS Poisoning ایران)
+        // DNS ساده (بدون DoH که در ایران بلاک است) + هدایت پورت 53 از طریق تونل
         root.put("dns", JSONObject().apply {
             put("servers", JSONArray().apply {
-                put("https://1.1.1.1/dns-query")
-                put("https://8.8.8.8/dns-query")
+                put("1.1.1.1")
+                put("8.8.8.8")
             })
             put("queryStrategy", "UseIPv4")
         })
@@ -487,20 +487,17 @@ object ConfigBuilder {
             put(blockOutbound)
         })
 
-        // مسیریابی ایران‌محور:
-        // 1) DNS از طریق تونل (پورت 53 → proxy)
-        // 2) IPهای داخلی و خصوصی مستقیم
-        // 3) دامنه‌های .ir مستقیم
-        // 4) بقیه از تونل
         root.put("routing", JSONObject().apply {
             put("domainStrategy", "IPIfNonMatch")
             put("rules", JSONArray().apply {
+                // ترافیک DNS از طریق تونل (جلوگیری از DNS Poisoning ایران)
                 put(JSONObject().apply {
                     put("type", "field")
                     put("inboundTag", JSONArray().apply { put("socks-in") })
                     put("port", "53")
                     put("outboundTag", "proxy")
                 })
+                // IPهای داخلی و خصوصی مستقیم
                 put(JSONObject().apply {
                     put("type", "field")
                     put("ip", JSONArray().apply {
@@ -509,6 +506,7 @@ object ConfigBuilder {
                     })
                     put("outboundTag", "direct")
                 })
+                // دامنه‌های .ir مستقیم
                 put(JSONObject().apply {
                     put("type", "field")
                     put("domain", JSONArray().apply {
