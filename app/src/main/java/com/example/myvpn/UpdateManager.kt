@@ -10,6 +10,8 @@ import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
+import java.net.InetSocketAddress
+import java.net.Proxy
 import java.net.URL
 
 data class UpdateInfo(
@@ -126,45 +128,88 @@ object UpdateManager {
         }
     }
 
+    private fun isValidApk(file: File): Boolean {
+        if (!file.exists() || file.length() < 100_000L) return false
+        return try {
+            java.util.zip.ZipFile(file).use { zf -> zf.getEntry("AndroidManifest.xml") != null }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    // اگر هسته Xray روشن است، دانلود از طریق پروکسی محلی انجام می‌شود (خود برنامه از تونل VPN مستثنی است)
+    private fun openDownloadConnection(urlStr: String): HttpURLConnection {
+        val u = URL(urlStr)
+        val c = if (XrayManager.isRunning) {
+            u.openConnection(Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", 10808)))
+        } else {
+            u.openConnection()
+        }
+        return c as HttpURLConnection
+    }
+
     fun downloadApk(context: Context, info: UpdateInfo, onProgress: (Int) -> Unit): File {
         val dir = File(context.cacheDir, "updates")
         if (!dir.exists()) dir.mkdirs()
         val outFile = File(dir, "update-${info.versionNumber}.apk")
-        if (outFile.exists() && outFile.length() > 0) {
+        if (isValidApk(outFile)) {
             onProgress(100)
             saveDownloadedPref(context, info.versionNumber, outFile)
             return outFile
         }
+        outFile.delete()
+        val partFile = File(dir, "update-${info.versionNumber}.apk.part")
+        partFile.delete()
 
-        val conn = URL(info.downloadUrl).openConnection() as HttpURLConnection
+        val conn = openDownloadConnection(info.downloadUrl)
         conn.instanceFollowRedirects = true
         conn.connectTimeout = 15000
         conn.readTimeout = 30000
         conn.setRequestProperty("User-Agent", "MyVPN-Updater")
-        val total = conn.contentLengthLong
-        if (total <= 0) onProgress(-1)
+        try {
+            val code = conn.responseCode
+            if (code != 200) throw IllegalStateException("دانلود ناموفق بود (HTTP $code)")
+            val total = conn.contentLengthLong
+            if (total <= 0) onProgress(-1)
 
-        conn.inputStream.use { input ->
-            FileOutputStream(outFile).use { output ->
-                val buf = ByteArray(8192)
-                var downloaded = 0L
-                var lastPct = -1
-                while (true) {
-                    val n = input.read(buf)
-                    if (n <= 0) break
-                    output.write(buf, 0, n)
-                    downloaded += n
-                    if (total > 0) {
-                        val pct = ((downloaded * 100) / total).toInt()
-                        if (pct != lastPct) {
-                            lastPct = pct
-                            onProgress(pct)
+            var downloaded = 0L
+            conn.inputStream.use { input ->
+                FileOutputStream(partFile).use { output ->
+                    val buf = ByteArray(8192)
+                    var lastPct = -1
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        output.write(buf, 0, n)
+                        downloaded += n
+                        if (total > 0) {
+                            val pct = ((downloaded * 100) / total).toInt()
+                            if (pct != lastPct) {
+                                lastPct = pct
+                                onProgress(pct)
+                            }
                         }
                     }
                 }
             }
+            if (total > 0 && downloaded != total) {
+                throw IllegalStateException("دانلود ناقص ماند ($downloaded از $total بایت)")
+            }
+        } catch (e: Exception) {
+            partFile.delete()
+            throw e
+        } finally {
+            conn.disconnect()
         }
-        conn.disconnect()
+
+        if (!isValidApk(partFile)) {
+            partFile.delete()
+            throw IllegalStateException("فایل دانلودشده APK معتبر نیست؛ دوباره تلاش کنید")
+        }
+        if (!partFile.renameTo(outFile)) {
+            partFile.delete()
+            throw IllegalStateException("ذخیره فایل آپدیت ناموفق بود")
+        }
         onProgress(100)
         saveDownloadedPref(context, info.versionNumber, outFile)
         return outFile
@@ -183,10 +228,10 @@ object UpdateManager {
         val path = prefs.getString(KEY_DOWNLOADED_PATH, null)
         if (savedVer == versionNumber && path != null) {
             val f = File(path)
-            if (f.exists() && f.length() > 0) return f
+            if (isValidApk(f)) return f
         }
         val candidate = File(File(context.cacheDir, "updates"), "update-$versionNumber.apk")
-        return if (candidate.exists() && candidate.length() > 0) candidate else null
+        return if (isValidApk(candidate)) candidate else null
     }
 
     fun canInstallPackages(context: Context): Boolean {
