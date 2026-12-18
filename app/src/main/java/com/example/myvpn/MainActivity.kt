@@ -1,10 +1,13 @@
 package com.example.myvpn
 
+import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.VpnService
 import android.os.Bundle
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.View
 import android.widget.Button
 import android.widget.CheckBox
@@ -12,6 +15,7 @@ import android.widget.EditText
 import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -39,7 +43,8 @@ class MainActivity : AppCompatActivity() {
     private var downloadedApk: File? = null
     private var pendingInstall = false
     private var autoCheckDone = false
-    private var pendingVpnConfig: String? = null
+
+    private val prefs by lazy { getSharedPreferences("myvpn_ui_prefs", Context.MODE_PRIVATE) }
 
     private val vpnPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -79,10 +84,31 @@ class MainActivity : AppCompatActivity() {
         val btnTest = findViewById<Button>(R.id.testProxyButton)
         val btnStop = findViewById<Button>(R.id.stopCoreButton)
         val btnClearLog = findViewById<Button>(R.id.clearLogButton)
+        val btnCopyLog = findViewById<Button>(R.id.copyLogButton)
         val vpnStartButton = findViewById<Button>(R.id.vpnStartButton)
         val vpnStopButton = findViewById<Button>(R.id.vpnStopButton)
 
         versionText.text = "نسخه فعلی: ${UpdateManager.currentVersionName(this)} (کد ${UpdateManager.currentVersionCode(this)})"
+
+        // بازیابی لینک و تنظیمات ذخیره‌شده
+        val savedLink = prefs.getString("saved_link", "")
+        if (!savedLink.isNullOrEmpty()) {
+            linkInput.setText(savedLink)
+            appendLog("[UI] لینک ذخیره‌شده بازیابی شد")
+        }
+        fragCheck.isChecked = prefs.getBoolean("fragment_enabled", true)
+
+        linkInput.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                prefs.edit().putString("saved_link", s?.toString() ?: "").apply()
+            }
+        })
+
+        fragCheck.setOnCheckedChangeListener { _, isChecked ->
+            prefs.edit().putBoolean("fragment_enabled", isChecked).apply()
+        }
 
         VpnState.onLog = { line ->
             runOnUiThread { appendLog(line) }
@@ -98,6 +124,7 @@ class MainActivity : AppCompatActivity() {
 
         clearButton.setOnClickListener {
             linkInput.setText("")
+            prefs.edit().putString("saved_link", "").apply()
             nodeInfoText.text = "نود انتخاب‌شده: هنوز شروع نشده"
             testResultText.text = "نتیجه تست اتصال: -"
             appendLog("[UI] کادر ورودی پاک شد")
@@ -106,6 +133,12 @@ class MainActivity : AppCompatActivity() {
         btnClearLog.setOnClickListener {
             logLines.clear()
             logText.text = "آماده..."
+        }
+
+        btnCopyLog.setOnClickListener {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(ClipData.newPlainText("MyVPN Log", logText.text.toString()))
+            Toast.makeText(this, "لاگ کپی شد", Toast.LENGTH_SHORT).show()
         }
 
         btnStart.setOnClickListener { startWithRotation(false) }
@@ -167,7 +200,6 @@ class MainActivity : AppCompatActivity() {
                 val parsed = ConfigBuilder.parse(raw, fragCheck.isChecked, rotate)
                 val cfgFile = File(filesDir, "xray_config.json")
                 cfgFile.writeText(parsed.configJson)
-                pendingVpnConfig = parsed.configJson
 
                 runOnUiThread {
                     nodeInfoText.text = "نود ${parsed.nodeIndex} از ${parsed.totalNodes} • ${parsed.protocol} • ${parsed.address}:${parsed.port}"
@@ -320,8 +352,12 @@ class MainActivity : AppCompatActivity() {
         }
 
         if (VpnState.connected) {
-            updateStatus("وضعیت: هسته روشن است ✅", true)
+            updateStatus("وضعیت: VPN متصل است ✅", true)
             vpnStatusText.text = "VPN کل گوشی: ${VpnState.statusText}"
+            Thread {
+                Thread.sleep(1200)
+                runConnectivityTest()
+            }.start()
         } else {
             vpnStatusText.text = "VPN کل گوشی: ${VpnState.statusText}"
         }

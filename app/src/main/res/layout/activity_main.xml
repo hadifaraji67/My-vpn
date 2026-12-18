@@ -191,7 +191,7 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="لینک VLESS / VMess / Trojan / SS یا لینک اشتراک:"
+                    android:text="لینک VLESS / VMess / Trojan / SS یا لینک اشتراک (ذخیره خودکار):"
                     android:textColor="@color/text_dark"
                     android:textSize="14sp"
                     android:textStyle="bold" />
@@ -371,10 +371,19 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="لاگ زنده هسته Xray:"
+                        android:text="لاگ زنده هسته Xray و VPN:"
                         android:textColor="@color/text_dark"
                         android:textSize="13sp"
                         android:textStyle="bold" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/copyLogButton"
+                        style="@style/Widget.MaterialComponents.Button.TextButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:minHeight="36dp"
+                        android:text="کپی لاگ"
+                        android:textSize="12sp" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/clearLogButton"
@@ -382,7 +391,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:minHeight="36dp"
-                        android:text="پاک کردن لاگ"
+                        android:text="پاک کردن"
                         android:textSize="12sp" />
                 </LinearLayout>
 

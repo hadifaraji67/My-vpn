@@ -1,6 +1,0 @@
-cmake_minimum_required(VERSION 3.10)
-project(hev_jni C)
-add_subdirectory(/tmp/hev hev_build)
-add_library(hev SHARED hev_jni.c)
-target_include_directories(hev PRIVATE /tmp/hev/src)
-target_link_libraries(hev hev-socks5-tunnel)
