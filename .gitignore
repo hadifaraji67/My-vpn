@@ -34,3 +34,13 @@ secrets.properties
 .env.*
 key.properties
 secrets.properties
+
+# Signing keys and secrets
+*.keystore
+*.jks
+*.p12
+*.pfx
+.env
+.env.*
+key.properties
+secrets.properties
