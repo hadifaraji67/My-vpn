@@ -42,7 +42,7 @@ jobs:
           echo "8933bad161af4178b1185d1a37fbf41ea5269c55" > "$ANDROID_HOME/licenses/android-sdk-preview-license"
           echo "d56f5187479451eabf01fb78af6dfcb131a6481e" > "$ANDROID_HOME/licenses/intel-android-extra-license"
           yes | sdkmanager --licenses > /dev/null 2>&1 || true
-          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0" > /dev/null 2>&1 || true
+          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0" "ndk;26.1.10909125" > /dev/null 2>&1 || true
 
       - name: Ensure fixed signing keystore
         run: |
@@ -68,7 +68,7 @@ jobs:
           chmod +x app/src/main/jniLibs/arm64-v8a/libxray.so
           ls -lh app/src/main/jniLibs/arm64-v8a/libxray.so
 
-      - name: Build hev-socks5-tunnel JNI with NDK Makefile
+      - name: Build hev-socks5-tunnel with ndk-build
         run: |
           WORKSPACE="${GITHUB_WORKSPACE:-$(pwd)}"
           SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
@@ -80,46 +80,23 @@ jobs:
           fi
           echo "Using NDK: $NDK_DIR"
 
-          TOOLCHAIN="$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/bin"
-          CC="$TOOLCHAIN/aarch64-linux-android24-clang"
-          AR="$TOOLCHAIN/llvm-ar"
-          RANLIB="$TOOLCHAIN/llvm-ranlib"
-          STRIP="$TOOLCHAIN/llvm-strip"
+          TMPDIR=$(mktemp -d)
+          cd "$TMPDIR"
+          git clone --recursive https://github.com/heiher/hev-socks5-tunnel.git jni
 
-          rm -rf /tmp/hev
-          git clone --recursive --depth 1 https://github.com/heiher/hev-socks5-tunnel.git /tmp/hev
-
-          cp "$WORKSPACE/app/src/main/jni/hev_jni.c" /tmp/hev/src/hev_jni.c
-
-          # افزودن فلگ‌های لازم بدون از بین بردن CFLAGS/LDFLAGS اصلی Makefile
-          cat >> /tmp/hev/Makefile << 'MK'
-          CFLAGS += -fPIC
-          LDFLAGS += -shared
-          LDLIBS += -llog
-          MK
-
-          ORIG_OBJS=$(make -C /tmp/hev -pn 2>/dev/null | grep -E '^OBJS *[:+]\?=' | head -n 1 | cut -d= -f2- | xargs)
-          echo "ORIG_OBJS=$ORIG_OBJS"
-          if [ -z "$ORIG_OBJS" ]; then
-            echo "Failed to extract OBJS from Makefile"
-            cat /tmp/hev/Makefile
-            exit 1
-          fi
+          "$NDK_DIR/ndk-build" \
+            NDK_PROJECT_PATH=. \
+            APP_BUILD_SCRIPT=jni/Android.mk \
+            APP_ABI=arm64-v8a \
+            APP_PLATFORM=android-24 \
+            NDK_LIBS_OUT="$TMPDIR/libs" \
+            NDK_OUT="$TMPDIR/obj"
 
           mkdir -p "$WORKSPACE/app/src/main/jniLibs/arm64-v8a"
-          rm -f "$WORKSPACE/app/src/main/jniLibs/arm64-v8a/libhev.so"
-
-          make -C /tmp/hev -j4 \
-            CROSS_COMPILE=aarch64-linux-android24- \
-            CC="$CC" \
-            AR="$AR" \
-            RANLIB="$RANLIB" \
-            STRIP="$STRIP" \
-            BIN="$WORKSPACE/app/src/main/jniLibs/arm64-v8a/libhev.so" \
-            OBJS="$ORIG_OBJS src/hev_jni.o"
-
-          ls -lh "$WORKSPACE/app/src/main/jniLibs/arm64-v8a/libhev.so"
-          head -c 4 "$WORKSPACE/app/src/main/jniLibs/arm64-v8a/libhev.so" | od -An -tx1
+          cp "$TMPDIR/libs/arm64-v8a/libhev-socks5-tunnel.so" "$WORKSPACE/app/src/main/jniLibs/arm64-v8a/"
+          ls -lh "$WORKSPACE/app/src/main/jniLibs/arm64-v8a/libhev-socks5-tunnel.so"
+          cd "$WORKSPACE"
+          rm -rf "$TMPDIR"
 
       - name: Build Release APK
         env:

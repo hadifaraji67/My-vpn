@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.ParcelFileDescriptor
 import androidx.core.app.NotificationCompat
 import java.io.File
+import hev.htproxy.TProxyService
 
 object VpnState {
     @Volatile
@@ -166,9 +167,9 @@ class MyVpnService : VpnService() {
                 """.trimIndent()
             )
 
-            // ۴) شروع تونل TUN -> SOCKS5
-            val ret = HevBridge.startTunnel(pfd.fd, yamlFile.absolutePath)
-            log("[VPN] HevBridge.startTunnel returned $ret")
+            // ۴) شروع تونل TUN -> SOCKS5 با TProxyService
+            val ret = TProxyService.start(yamlFile.absolutePath, pfd.fd)
+            log("[VPN] TProxyService.start returned $ret")
 
             if (ret != 0) {
                 notifyStatus(false, "خطا در راه‌اندازی hev-socks5-tunnel (کد $ret)")
