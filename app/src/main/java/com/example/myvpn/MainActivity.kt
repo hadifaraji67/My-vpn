@@ -7,6 +7,7 @@ import android.content.Intent
 import android.graphics.Color
 import android.net.TrafficStats
 import android.net.VpnService
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -46,6 +47,19 @@ class MainActivity : AppCompatActivity() {
     private lateinit var powerButton: ImageButton
     private lateinit var serverBar: View
 
+    private lateinit var detailOverlay: View
+    private lateinit var detailTitleText: TextView
+    private lateinit var detailBackButton: ImageButton
+
+    private lateinit var pageSubscription: View
+    private lateinit var pageConnection: View
+    private lateinit var pageTest: View
+    private lateinit var pageCore: View
+    private lateinit var pageLog: View
+    private lateinit var pageUpdate: View
+    private lateinit var pageAbout: View
+
+    private lateinit var nodeDetailText: TextView
     private lateinit var testResultText: TextView
     private lateinit var pingResultText: TextView
     private lateinit var logText: TextView
@@ -54,6 +68,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var fragCheck: CheckBox
 
     private lateinit var versionText: TextView
+    private lateinit var aboutVersionText: TextView
     private lateinit var updateStatusText: TextView
     private lateinit var updateProgress: ProgressBar
     private lateinit var installUpdateButton: Button
@@ -70,6 +85,7 @@ class MainActivity : AppCompatActivity() {
     private var lastRxBytes: Long = 0L
     private var lastTxBytes: Long = 0L
     private var lastStatsTimeMs: Long = 0L
+    private var lastAutoTestAtMs: Long = 0L
 
     private val handler = Handler(Looper.getMainLooper())
     private val timerRunnable = object : Runnable {
@@ -99,7 +115,7 @@ class MainActivity : AppCompatActivity() {
             appendLog("[VPN] مجوز VPN تأیید شد")
             launchVpnService()
         } else {
-            setMainDisconnectedUi("مجوز VPN رد شد")
+            setMainDisconnectedUi()
             appendLog("[VPN] مجوز VPN رد شد")
         }
     }
@@ -108,7 +124,10 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
+        requestNotificationPermissionIfNeeded()
+
         drawerLayout = findViewById(R.id.drawerLayout)
+
         statusBadge = findViewById(R.id.statusBadge)
         statusDot = findViewById(R.id.statusDot)
         disconnectHintText = findViewById(R.id.disconnectHintText)
@@ -120,6 +139,19 @@ class MainActivity : AppCompatActivity() {
         powerButton = findViewById(R.id.powerButton)
         serverBar = findViewById(R.id.serverBar)
 
+        detailOverlay = findViewById(R.id.detailOverlay)
+        detailTitleText = findViewById(R.id.detailTitleText)
+        detailBackButton = findViewById(R.id.detailBackButton)
+
+        pageSubscription = findViewById(R.id.pageSubscription)
+        pageConnection = findViewById(R.id.pageConnection)
+        pageTest = findViewById(R.id.pageTest)
+        pageCore = findViewById(R.id.pageCore)
+        pageLog = findViewById(R.id.pageLog)
+        pageUpdate = findViewById(R.id.pageUpdate)
+        pageAbout = findViewById(R.id.pageAbout)
+
+        nodeDetailText = findViewById(R.id.nodeDetailText)
         testResultText = findViewById(R.id.testResultText)
         pingResultText = findViewById(R.id.pingResultText)
         logText = findViewById(R.id.logText)
@@ -128,11 +160,13 @@ class MainActivity : AppCompatActivity() {
         fragCheck = findViewById(R.id.fragmentCheck)
 
         versionText = findViewById(R.id.versionText)
+        aboutVersionText = findViewById(R.id.aboutVersionText)
         updateStatusText = findViewById(R.id.updateStatusText)
         updateProgress = findViewById(R.id.updateProgress)
         installUpdateButton = findViewById(R.id.installUpdateButton)
         checkUpdateButton = findViewById(R.id.checkUpdateButton)
 
+        val drawerVersionText = findViewById<TextView>(R.id.drawerVersionText)
         val menuButton = findViewById<ImageButton>(R.id.menuButton)
         val pasteButton = findViewById<Button>(R.id.pasteButton)
         val clearButton = findViewById<Button>(R.id.clearButton)
@@ -143,10 +177,20 @@ class MainActivity : AppCompatActivity() {
         val btnStop = findViewById<Button>(R.id.stopCoreButton)
         val btnClearLog = findViewById<Button>(R.id.clearLogButton)
         val btnCopyLog = findViewById<Button>(R.id.copyLogButton)
-        val vpnStartButton = findViewById<Button>(R.id.vpnStartButton)
-        val vpnStopButton = findViewById<Button>(R.id.vpnStopButton)
 
-        versionText.text = "نسخه فعلی: ${UpdateManager.currentVersionName(this)} (کد ${UpdateManager.currentVersionCode(this)})"
+        val menuSubscription = findViewById<View>(R.id.menuSubscription)
+        val menuConnection = findViewById<View>(R.id.menuConnection)
+        val menuTest = findViewById<View>(R.id.menuTest)
+        val menuCore = findViewById<View>(R.id.menuCore)
+        val menuLog = findViewById<View>(R.id.menuLog)
+        val menuUpdate = findViewById<View>(R.id.menuUpdate)
+        val menuAbout = findViewById<View>(R.id.menuAbout)
+
+        val verName = UpdateManager.currentVersionName(this)
+        val verCode = UpdateManager.currentVersionCode(this)
+        versionText.text = "نسخه فعلی: $verName (کد $verCode)"
+        aboutVersionText.text = "نسخه: $verName (کد $verCode)"
+        drawerVersionText.text = "نسخه $verName"
 
         // بازیابی لینک و تنظیمات ذخیره‌شده
         val savedLink = prefs.getString("saved_link", "")
@@ -181,21 +225,51 @@ class MainActivity : AppCompatActivity() {
                 } else {
                     stopConnectionTimer()
                     if (text == "خاموش" || text.startsWith("خطا")) {
-                        setMainDisconnectedUi(text)
+                        setMainDisconnectedUi()
                     }
                 }
             }
         }
 
-        // دکمه منو و نوار انتخاب نود -> باز کردن سایدبار
+        // باز کردن سایدبار
         menuButton.setOnClickListener {
             drawerLayout.openDrawer(GravityCompat.END)
         }
+
+        // نوار پایین صفحه اصلی -> مستقیم صفحه اشتراک و انتخاب نود
         serverBar.setOnClickListener {
-            drawerLayout.openDrawer(GravityCompat.END)
+            openDetailPage(pageSubscription, "اشتراک و انتخاب نود")
         }
 
-        // دکمه بزرگ پاور: اتصال/قطع VPN
+        // دکمه بازگشت صفحات تنظیمات
+        detailBackButton.setOnClickListener {
+            detailOverlay.visibility = View.GONE
+        }
+
+        // کلیک‌های منوی سایدبار
+        menuSubscription.setOnClickListener {
+            openDetailPage(pageSubscription, "اشتراک و انتخاب نود")
+        }
+        menuConnection.setOnClickListener {
+            openDetailPage(pageConnection, "تنظیمات اتصال")
+        }
+        menuTest.setOnClickListener {
+            openDetailPage(pageTest, "تست اتصال و پینگ")
+        }
+        menuCore.setOnClickListener {
+            openDetailPage(pageCore, "کنترل هسته Xray")
+        }
+        menuLog.setOnClickListener {
+            openDetailPage(pageLog, "لاگ زنده هسته")
+        }
+        menuUpdate.setOnClickListener {
+            openDetailPage(pageUpdate, "بروزرسانی برنامه")
+        }
+        menuAbout.setOnClickListener {
+            openDetailPage(pageAbout, "درباره MyVPN")
+        }
+
+        // دکمه بزرگ پاور
         powerButton.setOnClickListener { toggleVpn() }
 
         pasteButton.setOnClickListener {
@@ -210,6 +284,7 @@ class MainActivity : AppCompatActivity() {
             linkInput.setText("")
             prefs.edit().putString("saved_link", "").apply()
             nodeInfoText.text = "اتصال هوشمند"
+            nodeDetailText.text = "هنوز نودی انتخاب نشده"
             testResultText.text = "نتیجه تست اتصال: -"
             pingResultText.text = "پینگ نود: -"
             lastParsed = null
@@ -235,16 +310,8 @@ class MainActivity : AppCompatActivity() {
         btnStop.setOnClickListener {
             XrayManager.stop()
             stopConnectionTimer()
-            setMainDisconnectedUi("خاموش")
+            setMainDisconnectedUi()
             appendLog("[UI] هسته خاموش شد")
-        }
-
-        vpnStartButton.setOnClickListener {
-            prepareAndStartVpn(rotate = false)
-        }
-
-        vpnStopButton.setOnClickListener {
-            stopVpnNow()
         }
 
         checkUpdateButton.setOnClickListener {
@@ -266,6 +333,44 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (ContextCompat.checkSelfPermission(this, android.Manifest.permission.POST_NOTIFICATIONS)
+                != android.content.pm.PackageManager.PERMISSION_GRANTED
+            ) {
+                try {
+                    requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 100)
+                } catch (_: Throwable) {
+                }
+            }
+        }
+    }
+
+    private fun openDetailPage(page: View, title: String) {
+        drawerLayout.closeDrawer(GravityCompat.END)
+
+        pageSubscription.visibility = View.GONE
+        pageConnection.visibility = View.GONE
+        pageTest.visibility = View.GONE
+        pageCore.visibility = View.GONE
+        pageLog.visibility = View.GONE
+        pageUpdate.visibility = View.GONE
+        pageAbout.visibility = View.GONE
+
+        page.visibility = View.VISIBLE
+        detailTitleText.text = title
+        detailOverlay.visibility = View.VISIBLE
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        when {
+            detailOverlay.visibility == View.VISIBLE -> detailOverlay.visibility = View.GONE
+            drawerLayout.isDrawerOpen(GravityCompat.END) -> drawerLayout.closeDrawer(GravityCompat.END)
+            else -> super.onBackPressed()
+        }
+    }
+
     private fun toggleVpn() {
         if (VpnState.connected || XrayManager.isRunning) {
             stopVpnNow()
@@ -279,7 +384,7 @@ class MainActivity : AppCompatActivity() {
         }
         if (raw.isEmpty()) {
             Toast.makeText(this, "ابتدا از منوی کنار، لینک اشتراک یا VLESS/VMess را وارد کنید", Toast.LENGTH_LONG).show()
-            drawerLayout.openDrawer(GravityCompat.END)
+            openDetailPage(pageSubscription, "اشتراک و انتخاب نود")
             return
         }
         prepareAndStartVpn(rotate = false)
@@ -292,8 +397,7 @@ class MainActivity : AppCompatActivity() {
         startService(stopIntent)
         XrayManager.stop()
         stopConnectionTimer()
-        setMainDisconnectedUi("قطع شد")
-        vpnStatusText.text = "برای انتخاب لینک و تنظیمات لمس کنید"
+        setMainDisconnectedUi()
         appendLog("[VPN] درخواست قطع VPN ارسال شد")
     }
 
@@ -303,8 +407,8 @@ class MainActivity : AppCompatActivity() {
         disconnectHintText.text = "برای قطع اتصال لمس کنید"
     }
 
-    private fun setMainDisconnectedUi(reason: String) {
-        statusBadge.text = if (reason == "در حال اتصال...") "در حال اتصال" else "قطع"
+    private fun setMainDisconnectedUi() {
+        statusBadge.text = "قطع"
         statusDot.background?.setTint(Color.parseColor("#9E9E9E"))
         disconnectHintText.text = "برای اتصال لمس کنید"
     }
@@ -364,7 +468,7 @@ class MainActivity : AppCompatActivity() {
                     pingResultText.text = "پینگ نود (${parsed.address}:${parsed.port}): ${ms} ms ✅"
                     appendLog("[Ping] ${parsed.address}:${parsed.port} -> ${ms}ms")
                 }
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 runOnUiThread {
                     pingResultText.text = "پینگ نود ❌ ${e.message}"
                     appendLog("[Ping] FAILED ${parsed.address}:${parsed.port} -> ${e.message}")
@@ -377,8 +481,8 @@ class MainActivity : AppCompatActivity() {
         val raw = linkInput.text.toString().trim()
         if (raw.isEmpty()) {
             nodeInfoText.text = "اتصال هوشمند"
-            Toast.makeText(this, "لطفاً ابتدا از منوی کنار، لینک VLSS/VMess یا لینک اشتراک را وارد کنید", Toast.LENGTH_LONG).show()
-            drawerLayout.openDrawer(GravityCompat.END)
+            Toast.makeText(this, "لطفاً ابتدا لینک VLESS/VMess/Trojan/SS یا لینک اشتراک را وارد کنید", Toast.LENGTH_LONG).show()
+            openDetailPage(pageSubscription, "اشتراک و انتخاب نود")
             return
         }
 
@@ -395,6 +499,7 @@ class MainActivity : AppCompatActivity() {
 
                 runOnUiThread {
                     nodeInfoText.text = "${parsed.protocol} • ${parsed.address}:${parsed.port}"
+                    nodeDetailText.text = "نود ${parsed.nodeIndex} از ${parsed.totalNodes} • ${parsed.protocol}\n${parsed.address}:${parsed.port}"
                     pingResultText.text = "پینگ نود: -"
                     appendLog("[Config] Selected ${parsed.address}:${parsed.port} (${parsed.protocol})")
 
@@ -406,9 +511,9 @@ class MainActivity : AppCompatActivity() {
                         launchVpnService()
                     }
                 }
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 runOnUiThread {
-                    setMainDisconnectedUi("خطای لینک")
+                    setMainDisconnectedUi()
                     nodeInfoText.text = "خطا: ${e.message}"
                     appendLog("[Error] ${e.message}")
                 }
@@ -461,7 +566,7 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
                 }
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 runOnUiThread {
                     updateStatusText.text = "بررسی آپدیت ناموفق: ${e.message}"
                     appendLog("[Update] Check failed: ${e.message}")
@@ -502,7 +607,7 @@ class MainActivity : AppCompatActivity() {
                     appendLog("[Update] Downloaded to ${apk.absolutePath}")
                     attemptInstall(apk)
                 }
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 runOnUiThread {
                     updateProgress.isIndeterminate = false
                     updateStatusText.text = "خطا در دانلود آپدیت: ${e.message}"
@@ -528,7 +633,7 @@ class MainActivity : AppCompatActivity() {
                 pendingInstall = true
                 updateStatusText.text = "اجازه نصب داده نشد؛ بعد از فعال‌سازی دوباره تلاش کن"
             }
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             updateStatusText.text = "خطا در باز کردن نصب‌کننده: ${e.message}"
             appendLog("[Update] Installer error: ${e.message}")
         }
@@ -548,12 +653,16 @@ class MainActivity : AppCompatActivity() {
             setMainConnectedUi()
             vpnStatusText.text = "VPN: ${VpnState.statusText}"
             startConnectionTimer()
-            Thread {
-                Thread.sleep(1200)
-                runConnectivityTest()
-            }.start()
+            val now = System.currentTimeMillis()
+            if (now - lastAutoTestAtMs > 5000) {
+                lastAutoTestAtMs = now
+                Thread {
+                    Thread.sleep(1200)
+                    runConnectivityTest()
+                }.start()
+            }
         } else {
-            setMainDisconnectedUi(VpnState.statusText)
+            setMainDisconnectedUi()
             stopConnectionTimer()
         }
     }
@@ -573,7 +682,7 @@ class MainActivity : AppCompatActivity() {
                     testResultText.text = "نتیجه تست اتصال ✅ IP خروجی: $ip"
                     appendLog("[Test] OK: IP=$ip")
                 }
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 runOnUiThread {
                     testResultText.text = "نتیجه تست اتصال ❌ ${e.message}"
                     appendLog("[Test] FAILED: ${e.message}")
@@ -586,6 +695,7 @@ class MainActivity : AppCompatActivity() {
         val raw = linkInput.text.toString().trim()
         if (raw.isEmpty()) {
             Toast.makeText(this, "لطفاً ابتدا لینک VLESS/VMess/Trojan/SS یا لینک اشتراک را وارد کنید", Toast.LENGTH_LONG).show()
+            openDetailPage(pageSubscription, "اشتراک و انتخاب نود")
             return
         }
 
@@ -605,6 +715,7 @@ class MainActivity : AppCompatActivity() {
                 lastParsed = parsed
                 runOnUiThread {
                     nodeInfoText.text = "${parsed.protocol} • ${parsed.address}:${parsed.port}"
+                    nodeDetailText.text = "نود ${parsed.nodeIndex} از ${parsed.totalNodes} • ${parsed.protocol}\n${parsed.address}:${parsed.port}"
                     appendLog("[Config] Selected ${parsed.address}:${parsed.port} (${parsed.protocol})")
                 }
 
@@ -621,7 +732,7 @@ class MainActivity : AppCompatActivity() {
                                     runConnectivityTest()
                                 }.start()
                             } else {
-                                setMainDisconnectedUi("خطا")
+                                setMainDisconnectedUi()
                             }
                             appendLog("[Core] $msg")
                         }
@@ -630,9 +741,9 @@ class MainActivity : AppCompatActivity() {
                         runOnUiThread { appendLog(line) }
                     }
                 )
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 runOnUiThread {
-                    setMainDisconnectedUi("خطای لینک")
+                    setMainDisconnectedUi()
                     nodeInfoText.text = "خطا: ${e.message}"
                     appendLog("[Error] ${e.message}")
                 }
@@ -650,6 +761,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        // مهم: اینجا XrayManager.stop() را صدا نمی‌زنیم تا با بسته شدن موقت Activity، VPN قطع نشود
         handler.removeCallbacks(timerRunnable)
         VpnState.onLog = null
         VpnState.onStatusChanged = null

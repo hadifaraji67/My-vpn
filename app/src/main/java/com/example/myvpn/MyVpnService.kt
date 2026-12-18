@@ -11,12 +11,16 @@ import android.os.Build
 import android.os.ParcelFileDescriptor
 import androidx.core.app.NotificationCompat
 import java.io.File
+import java.net.InetSocketAddress
+import java.net.Socket
 
 object VpnState {
     @Volatile
     var connected: Boolean = false
+
     @Volatile
     var statusText: String = "خاموش"
+
     var onLog: ((String) -> Unit)? = null
     var onStatusChanged: ((Boolean, String) -> Unit)? = null
 }
@@ -30,9 +34,11 @@ class MyVpnService : VpnService() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_START -> {
+                // مهم: startForeground باید بلافاصله روی رشته اصلی صدا زده شود
+                startForegroundNotification()
                 Thread {
                     try {
-                        startVpn()
+                        startVpnInternal()
                     } catch (t: Throwable) {
                         log("[VPN] Fatal startVpn: ${t.javaClass.simpleName}: ${t.message}")
                         notifyStatus(false, "خطا: ${t.javaClass.simpleName}: ${t.message}")
@@ -65,15 +71,22 @@ class MyVpnService : VpnService() {
             val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             if (nm.getNotificationChannel(channelId) == null) {
                 val ch = NotificationChannel(
-                    channelId, "MyVPN", NotificationManager.IMPORTANCE_LOW
+                    channelId,
+                    "MyVPN",
+                    NotificationManager.IMPORTANCE_LOW
                 )
                 nm.createNotificationChannel(ch)
             }
         }
 
-        val stopIntent = Intent(this, MyVpnService::class.java).apply { action = ACTION_STOP }
+        val stopIntent = Intent(this, MyVpnService::class.java).apply {
+            action = ACTION_STOP
+        }
         val pi = PendingIntent.getService(
-            this, 1, stopIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            this,
+            1,
+            stopIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
         val notification = NotificationCompat.Builder(this, channelId)
@@ -95,9 +108,8 @@ class MyVpnService : VpnService() {
         }
     }
 
-    private fun startVpn() {
+    private fun startVpnInternal() {
         notifyStatus(false, "در حال اتصال...")
-        startForegroundNotification()
         log("[VPN] Starting VPN service...")
 
         try {
@@ -112,16 +124,37 @@ class MyVpnService : VpnService() {
 
             if (!XrayManager.isRunning) {
                 XrayManager.start(
-                    context = this, configJson = configJson,
-                    onResult = { ok, msg -> log("[VPN] Xray start -> ok=$ok msg=$msg") },
-                    onLog = { line -> log(line) }
+                    context = this,
+                    configJson = configJson,
+                    onResult = { ok, msg ->
+                        log("[VPN] Xray start -> ok=$ok msg=$msg")
+                    },
+                    onLog = { line ->
+                        log(line)
+                    }
                 )
             }
 
-            Thread.sleep(1200)
-            log("[VPN] Creating TUN...")
+            // انتظار هوشمندانه تا باز شدن پورت 10808 (حداکثر ~۳ ثانیه)
+            var portReady = false
+            for (i in 0 until 20) {
+                try {
+                    Socket().use { s ->
+                        s.connect(InetSocketAddress("127.0.0.1", 10808), 150)
+                    }
+                    portReady = true
+                    break
+                } catch (_: Throwable) {
+                    Thread.sleep(150)
+                }
+            }
+            log("[VPN] Xray port 10808 ready=$portReady")
 
-            tunPfd?.let { runCatching { it.close() } ; tunPfd = null }
+            log("[VPN] Creating TUN...")
+            tunPfd?.let {
+                runCatching { it.close() }
+                tunPfd = null
+            }
 
             val builder = Builder()
                 .setSession("MyVPN")
@@ -193,7 +226,10 @@ class MyVpnService : VpnService() {
 
     private fun stopVpn() {
         log("[VPN] Stopping VPN...")
-        try { tunPfd?.close() } catch (_: Throwable) {}
+        try {
+            tunPfd?.close()
+        } catch (_: Throwable) {
+        }
         tunPfd = null
         XrayManager.stop()
         notifyStatus(false, "خاموش")
@@ -203,7 +239,10 @@ class MyVpnService : VpnService() {
 
     override fun onDestroy() {
         super.onDestroy()
-        try { tunPfd?.close() } catch (_: Throwable) {}
+        try {
+            tunPfd?.close()
+        } catch (_: Throwable) {
+        }
         tunPfd = null
         VpnState.connected = false
     }
