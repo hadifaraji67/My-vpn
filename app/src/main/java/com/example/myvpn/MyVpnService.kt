@@ -246,8 +246,31 @@ class MyVpnService : VpnService() {
                 return
             }
 
+            // startTunnel only confirms pthread_create; it does not prove that
+            // hev_socks5_tunnel_main stayed alive. Give the native entry point
+            // a short startup window and verify its thread is still running.
+            var hevAlive = false
+            for (i in 0 until 10) {
+                try {
+                    if (HevBridge.isTunnelRunning()) {
+                        hevAlive = true
+                        break
+                    }
+                    Thread.sleep(100)
+                } catch (t: Throwable) {
+                    log("[VPN] Hev liveness check failed: ${t.javaClass.simpleName}: ${t.message}")
+                    break
+                }
+            }
+            log("[VPN] Hev native thread alive=$hevAlive")
+            if (!hevAlive) {
+                notifyStatus(false, "خطا: تونل Hev بلافاصله متوقف شد؛ لاگ را بررسی کنید")
+                stopVpn()
+                return
+            }
+
             notifyStatus(true, "متصل ✅")
-            log("[VPN] Tunnel started successfully")
+            log("[VPN] Hev native thread is running")
             startWatchdog()
             registerNetworkCallback()
             Thread {

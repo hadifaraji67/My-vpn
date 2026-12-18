@@ -79,6 +79,23 @@ object XrayManager {
                         onResult(false, "هسته بلافاصله بسته شد (کد $code)\n${logBuffer.takeLast(800)}")
                     } else {
                         isRunning = true
+                        // Keep the process state synchronized after the initial
+                        // one-second startup probe. Previously a later crash left
+                        // isRunning=true indefinitely and prevented clean restarts.
+                        Thread {
+                            try {
+                                val exitCode = p.waitFor()
+                                if (process === p) {
+                                    isRunning = false
+                                    process = null
+                                    onLog("[Xray] Process exited unexpectedly with code $exitCode")
+                                }
+                            } catch (t: InterruptedException) {
+                                Thread.currentThread().interrupt()
+                            } catch (t: Throwable) {
+                                onLog("[Xray] Process monitor error: ${t.javaClass.simpleName}: ${t.message}")
+                            }
+                        }.apply { isDaemon = true; name = "XrayProcessMonitor"; start() }
                         onResult(true, "هسته Xray روی SOCKS5 127.0.0.1:10808 گوش می‌دهد")
                     }
                 } catch (e: Throwable) {
