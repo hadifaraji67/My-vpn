@@ -1,7 +1,6 @@
 package com.example.myvpn
 
 object FragmentProfiles {
-
     data class Profile(
         val id: String,
         val displayName: String,

@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.TrafficStats
 import android.net.VpnService
@@ -30,6 +31,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.GravityCompat
 import androidx.drawerlayout.widget.DrawerLayout
+import com.google.android.material.button.MaterialButtonToggleGroup
 import java.io.File
 import java.net.InetSocketAddress
 import java.net.Socket
@@ -76,8 +78,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var logText: TextView
     private lateinit var logScroll: ScrollView
     private lateinit var linkInput: EditText
-    private lateinit var fragCheck: CheckBox
+    private lateinit var fragmentProfileGroup: MaterialButtonToggleGroup
     private lateinit var autoFailoverCheck: CheckBox
+    private lateinit var subscriptionRefreshButton: Button
+    private lateinit var subscriptionAgeText: TextView
 
     private lateinit var versionText: TextView
     private lateinit var aboutVersionText: TextView
@@ -138,7 +142,6 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
 
         requestNotificationPermissionIfNeeded()
-
         drawerLayout = findViewById(R.id.drawerLayout)
 
         statusBadge = findViewById(R.id.statusBadge)
@@ -178,8 +181,10 @@ class MainActivity : AppCompatActivity() {
         logText = findViewById(R.id.logText)
         logScroll = findViewById(R.id.logScroll)
         linkInput = findViewById(R.id.linkInput)
-        fragCheck = findViewById(R.id.fragmentCheck)
+        fragmentProfileGroup = findViewById(R.id.fragmentProfileGroup)
         autoFailoverCheck = findViewById(R.id.autoFailoverCheck)
+        subscriptionRefreshButton = findViewById(R.id.subscriptionRefreshButton)
+        subscriptionAgeText = findViewById(R.id.subscriptionAgeText)
 
         versionText = findViewById(R.id.versionText)
         aboutVersionText = findViewById(R.id.aboutVersionText)
@@ -219,10 +224,20 @@ class MainActivity : AppCompatActivity() {
             linkInput.setText(savedLink)
             appendLog("[UI] لینک ذخیره‌شده بازیابی شد")
         }
-        fragCheck.isChecked = prefs.getBoolean("fragment_enabled", true)
         autoFailoverCheck.isChecked = prefs.getBoolean("auto_failover", true)
 
+        val savedProfile = prefs.getString("fragment_profile", "normal") ?: "normal"
+        val savedProfileId = when (savedProfile) {
+            "off" -> R.id.profileOff
+            "soft" -> R.id.profileSoft
+            "severe" -> R.id.profileSevere
+            "aggressive" -> R.id.profileAggressive
+            else -> R.id.profileNormal
+        }
+        fragmentProfileGroup.check(savedProfileId)
+
         updateStatusChips()
+        updateSubscriptionAge()
 
         linkInput.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -232,8 +247,16 @@ class MainActivity : AppCompatActivity() {
             }
         })
 
-        fragCheck.setOnCheckedChangeListener { _, isChecked ->
-            prefs.edit().putBoolean("fragment_enabled", isChecked).apply()
+        fragmentProfileGroup.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (!isChecked) return@addOnButtonCheckedListener
+            val profileId = when (checkedId) {
+                R.id.profileOff -> "off"
+                R.id.profileSoft -> "soft"
+                R.id.profileSevere -> "severe"
+                R.id.profileAggressive -> "aggressive"
+                else -> "normal"
+            }
+            prefs.edit().putString("fragment_profile", profileId).apply()
             updateStatusChips()
         }
 
@@ -242,9 +265,31 @@ class MainActivity : AppCompatActivity() {
             updateStatusChips()
         }
 
-        VpnState.onLog = { line ->
-            runOnUiThread { appendLog(line) }
+        subscriptionRefreshButton.setOnClickListener {
+            val raw = linkInput.text.toString().trim()
+            if (!raw.startsWith("http://") && !raw.startsWith("https://")) {
+                Toast.makeText(this, "لینک اشتراک (http/https) نیست", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            subscriptionAgeText.text = "در حال بروزرسانی..."
+            Thread {
+                try {
+                    val links = ConfigBuilder.extractAllLinks(raw)
+                    SubscriptionCache.save(this, raw, links)
+                    runOnUiThread {
+                        subscriptionAgeText.text = "بروزرسانی شد: ${links.size} نود • ${SubscriptionCache.ageLabel(this)}"
+                        appendLog("[Subscription] Refreshed: ${links.size} nodes")
+                        lastPingResults = null
+                    }
+                } catch (e: Throwable) {
+                    runOnUiThread {
+                        subscriptionAgeText.text = "خطا: ${ErrorTranslator.translate(e.message)}"
+                    }
+                }
+            }.start()
         }
+
+        VpnState.onLog = { line -> runOnUiThread { appendLog(line) } }
 
         VpnState.onStatusChanged = { connected, text ->
             runOnUiThread {
@@ -262,17 +307,9 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        menuButton.setOnClickListener {
-            drawerLayout.openDrawer(GravityCompat.END)
-        }
-
-        serverBar.setOnClickListener {
-            openDetailPage(pageSubscription, "اشتراک و انتخاب نود")
-        }
-
-        detailBackButton.setOnClickListener {
-            detailOverlay.visibility = View.GONE
-        }
+        menuButton.setOnClickListener { drawerLayout.openDrawer(GravityCompat.END) }
+        serverBar.setOnClickListener { openDetailPage(pageSubscription, "اشتراک و انتخاب نود") }
+        detailBackButton.setOnClickListener { detailOverlay.visibility = View.GONE }
 
         menuSubscription.setOnClickListener { openDetailPage(pageSubscription, "اشتراک و انتخاب نود") }
         menuConnection.setOnClickListener { openDetailPage(pageConnection, "تنظیمات اتصال") }
@@ -299,11 +336,12 @@ class MainActivity : AppCompatActivity() {
             nodeDetailText.text = "هنوز نودی انتخاب نشده"
             testResultText.text = "نتیجه تست اتصال: -"
             pingResultText.text = "پینگ نود: -"
-            pingAllResultsText.text = "برای تست همه نودها روی «پینگ همه» بزنید؛ روی هر نود بزنید تا مستقیم وصل شوید."
+            pingAllResultsText.text = "روی «پینگ همه» بزنید؛ سپس روی هر نود بزنید تا وصل شوید."
             pingAllResultsContainer.removeAllViews()
             lastParsed = null
             lastPingResults = null
             updateStatusChips()
+            updateSubscriptionAge()
             appendLog("[UI] کادر ورودی پاک شد")
         }
 
@@ -337,11 +375,7 @@ class MainActivity : AppCompatActivity() {
                 return@setOnClickListener
             }
             val raw = linkInput.text.toString().trim()
-            if (raw.isEmpty()) {
-                Toast.makeText(this, "لینک خالی است", Toast.LENGTH_LONG).show()
-                return@setOnClickListener
-            }
-            appendLog("[PingAll] Connecting to fastest node index ${fastest.linkIndex}")
+            if (raw.isEmpty()) return@setOnClickListener
             connectToNodeIndex(raw, fastest.linkIndex)
         }
 
@@ -356,11 +390,8 @@ class MainActivity : AppCompatActivity() {
 
         installUpdateButton.setOnClickListener {
             val apk = downloadedApk
-            if (apk != null && apk.exists()) {
-                attemptInstall(apk)
-            } else {
-                updateStatusText.text = "فایل APK دانلود نشده است"
-            }
+            if (apk != null && apk.exists()) attemptInstall(apk)
+            else updateStatusText.text = "فایل APK دانلود نشده است"
         }
 
         if (!autoCheckDone) {
@@ -369,16 +400,43 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun getCurrentProfileId(): String {
+        return when (fragmentProfileGroup.checkedButtonId) {
+            R.id.profileOff -> "off"
+            R.id.profileSoft -> "soft"
+            R.id.profileSevere -> "severe"
+            R.id.profileAggressive -> "aggressive"
+            else -> "normal"
+        }
+    }
+
+    private fun updateSubscriptionAge() {
+        try {
+            val links = SubscriptionCache.load(this)
+            if (links.isEmpty()) {
+                subscriptionAgeText.text = "کش خالی است؛ یک لینک اشتراک را بروزرسانی کنید"
+            } else {
+                subscriptionAgeText.text = "${links.size} نود ذخیره‌شده • آخرین بروزرسانی: ${SubscriptionCache.ageLabel(this)}"
+            }
+        } catch (_: Throwable) {
+            subscriptionAgeText.text = "-"
+        }
+    }
+
     private fun updateStatusChips() {
-        val fragOn = fragCheck.isChecked
+        val profileId = getCurrentProfileId()
+        val profile = FragmentProfiles.getById(profileId)
+        val fragOn = FragmentProfiles.enabled(profileId)
         val failoverOn = autoFailoverCheck.isChecked
 
-        chipFragmentText.text = if (fragOn) "Fragment: روشن" else "Fragment: خاموش"
+        chipFragmentText.text = "Fragment: ${profile.displayName}"
         chipFragmentText.setTextColor(if (fragOn) Color.parseColor("#2E7D32") else Color.parseColor("#757575"))
 
         chipFailoverText.text = if (failoverOn) "Failover: روشن" else "Failover: خاموش"
         chipFailoverText.setTextColor(if (failoverOn) Color.parseColor("#2E7D32") else Color.parseColor("#757575"))
     }
+
+    private fun dpToPx(dp: Int): Int = (dp * resources.displayMetrics.density).toInt()
 
     private fun pingAllNodes() {
         val raw = linkInput.text.toString().trim()
@@ -386,25 +444,19 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "لطفاً ابتدا لینک اشتراک یا نود را وارد کنید", Toast.LENGTH_LONG).show()
             return
         }
-
         pingAllResultsText.text = "در حال پینگ همه نودها..."
         pingAllResultsContainer.removeAllViews()
         connectFastestButton.isEnabled = false
 
         Thread {
             try {
-                val links = ConfigBuilder.extractAllLinks(raw)
+                val links = ConfigBuilder.extractAllLinksWithCache(this, raw)
                 val sorted = ConfigBuilder.sortLinks(links)
                 if (sorted.isEmpty()) {
-                    runOnUiThread {
-                        pingAllResultsText.text = "نودی پیدا نشد"
-                    }
+                    runOnUiThread { pingAllResultsText.text = "نودی پیدا نشد" }
                     return@Thread
                 }
-
-                runOnUiThread {
-                    pingAllResultsText.text = "در حال پینگ ${sorted.size} نود..."
-                }
+                runOnUiThread { pingAllResultsText.text = "در حال پینگ ${sorted.size} نود..." }
 
                 val results = NodePinger.pingAll(sorted, 3000)
                 lastPingResults = results
@@ -414,7 +466,7 @@ class MainActivity : AppCompatActivity() {
                     pingAllResultsContainer.removeAllViews()
 
                     val aliveCount = results.count { it.success }
-                    chipPingText.text = "Ping: ${results.firstOrNull { it.success }?.pingMs ?: "-"} ms • ${aliveCount}/${results.size} زنده"
+                    chipPingText.text = "Ping: ${results.firstOrNull { it.success }?.pingMs ?: "-"} ms • $aliveCount/${results.size} زنده"
                     chipPingText.setTextColor(
                         if (aliveCount > 0) Color.parseColor("#2E7D32") else Color.parseColor("#C62828")
                     )
@@ -427,9 +479,7 @@ class MainActivity : AppCompatActivity() {
                             layoutParams = LinearLayout.LayoutParams(
                                 LinearLayout.LayoutParams.MATCH_PARENT,
                                 LinearLayout.LayoutParams.WRAP_CONTENT
-                            ).apply {
-                                setMargins(0, 0, 0, 8)
-                            }
+                            ).apply { setMargins(0, 0, 0, 8) }
                             background = GradientDrawable().apply {
                                 setColor(if (r.success) Color.parseColor("#F1F8E9") else Color.parseColor("#FFEBEE"))
                                 cornerRadius = 12f
@@ -447,24 +497,19 @@ class MainActivity : AppCompatActivity() {
                             textSize = 16f
                             layoutParams = LinearLayout.LayoutParams(dpToPx(28), LinearLayout.LayoutParams.WRAP_CONTENT)
                         }
-
                         val info = TextView(this@MainActivity).apply {
                             text = "${displayIndex + 1}. ${r.protocol} • ${r.address}:${r.port}"
                             textSize = 13f
                             setTextColor(Color.parseColor("#1B3A1A"))
                             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                         }
-
                         val latency = TextView(this@MainActivity).apply {
                             text = if (r.success) "${r.pingMs} ms" else "timeout"
                             textSize = 13f
-                            setTypeface(typeface, android.graphics.Typeface.BOLD)
+                            setTypeface(typeface, Typeface.BOLD)
                             setTextColor(if (r.success) Color.parseColor("#2E7D32") else Color.parseColor("#C62828"))
                         }
-
-                        row.addView(icon)
-                        row.addView(info)
-                        row.addView(latency)
+                        row.addView(icon); row.addView(info); row.addView(latency)
                         pingAllResultsContainer.addView(row)
                     }
 
@@ -480,33 +525,27 @@ class MainActivity : AppCompatActivity() {
         }.start()
     }
 
-    private fun dpToPx(dp: Int): Int {
-        return (dp * resources.displayMetrics.density).toInt()
-    }
-
     private fun connectToNodeIndex(raw: String, index: Int) {
         detailOverlay.visibility = View.GONE
         if (VpnState.connected || XrayManager.isRunning) {
             stopVpnNow()
-            Thread.sleep(400)
         }
-
         statusBadge.text = "در حال اتصال"
         disconnectHintText.text = "در حال اتصال به نود انتخابی..."
 
         Thread {
             try {
-                val parsed = ConfigBuilder.parseWithIndex(raw, index, fragCheck.isChecked)
+                Thread.sleep(400)
+                val parsed = ConfigBuilder.parseWithIndex(this, raw, index, getCurrentProfileId())
                 lastParsed = parsed
 
                 VpnState.currentInput = raw
                 VpnState.currentNodeIndex = index
-                VpnState.currentFragmentEnabled = fragCheck.isChecked
+                VpnState.currentFragmentProfile = getCurrentProfileId()
                 VpnState.totalNodes = parsed.totalNodes
                 VpnState.currentNodeInfo = "${parsed.protocol} • ${parsed.address}:${parsed.port}"
 
-                val cfgFile = File(filesDir, "xray_config.json")
-                cfgFile.writeText(parsed.configJson)
+                File(filesDir, "xray_config.json").writeText(parsed.configJson)
 
                 runOnUiThread {
                     nodeInfoText.text = VpnState.currentNodeInfo
@@ -514,11 +553,8 @@ class MainActivity : AppCompatActivity() {
                     appendLog("[Config] Selected node ${index + 1}/${parsed.totalNodes}: ${parsed.address}:${parsed.port}")
 
                     val prepareIntent = VpnService.prepare(this)
-                    if (prepareIntent != null) {
-                        vpnPermissionLauncher.launch(prepareIntent)
-                    } else {
-                        launchVpnService()
-                    }
+                    if (prepareIntent != null) vpnPermissionLauncher.launch(prepareIntent)
+                    else launchVpnService()
                 }
             } catch (e: Throwable) {
                 runOnUiThread {
@@ -535,17 +571,13 @@ class MainActivity : AppCompatActivity() {
             if (ContextCompat.checkSelfPermission(this, android.Manifest.permission.POST_NOTIFICATIONS)
                 != android.content.pm.PackageManager.PERMISSION_GRANTED
             ) {
-                try {
-                    requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 100)
-                } catch (_: Throwable) {
-                }
+                try { requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 100) } catch (_: Throwable) {}
             }
         }
     }
 
     private fun openDetailPage(page: View, title: String) {
         drawerLayout.closeDrawer(GravityCompat.END)
-
         pageSubscription.visibility = View.GONE
         pageConnection.visibility = View.GONE
         pageTest.visibility = View.GONE
@@ -553,7 +585,6 @@ class MainActivity : AppCompatActivity() {
         pageLog.visibility = View.GONE
         pageUpdate.visibility = View.GONE
         pageAbout.visibility = View.GONE
-
         page.visibility = View.VISIBLE
         detailTitleText.text = title
         detailOverlay.visibility = View.VISIBLE
@@ -573,7 +604,6 @@ class MainActivity : AppCompatActivity() {
             stopVpnNow()
             return
         }
-
         var raw = linkInput.text.toString().trim()
         if (raw.isEmpty()) {
             raw = prefs.getString("saved_link", "")?.trim() ?: ""
@@ -588,9 +618,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun stopVpnNow() {
-        val stopIntent = Intent(this, MyVpnService::class.java).apply {
-            action = MyVpnService.ACTION_STOP
-        }
+        val stopIntent = Intent(this, MyVpnService::class.java).apply { action = MyVpnService.ACTION_STOP }
         startService(stopIntent)
         XrayManager.stop()
         stopConnectionTimer()
@@ -633,7 +661,6 @@ class MainActivity : AppCompatActivity() {
         val now = System.currentTimeMillis()
         val rx = TrafficStats.getTotalRxBytes().coerceAtLeast(0L)
         val tx = TrafficStats.getTotalTxBytes().coerceAtLeast(0L)
-
         val dt = (now - lastStatsTimeMs).coerceAtLeast(1) / 1000.0
         if (lastStatsTimeMs > 0 && dt > 0) {
             val downMb = ((rx - lastRxBytes).coerceAtLeast(0L) / 1048576.0) / dt
@@ -641,7 +668,6 @@ class MainActivity : AppCompatActivity() {
             downloadSpeedText.text = String.format(Locale.US, "%.2f MB/s", downMb)
             uploadSpeedText.text = String.format(Locale.US, "%.2f MB/s", upMb)
         }
-
         lastRxBytes = rx
         lastTxBytes = tx
         lastStatsTimeMs = now
@@ -657,9 +683,7 @@ class MainActivity : AppCompatActivity() {
         Thread {
             val start = System.currentTimeMillis()
             try {
-                Socket().use { s ->
-                    s.connect(InetSocketAddress(parsed.address, parsed.port), 3000)
-                }
+                Socket().use { s -> s.connect(InetSocketAddress(parsed.address, parsed.port), 3000) }
                 val ms = System.currentTimeMillis() - start
                 runOnUiThread {
                     pingResultText.text = "پینگ نود (${parsed.address}:${parsed.port}): ${ms} ms ✅"
@@ -669,7 +693,7 @@ class MainActivity : AppCompatActivity() {
                 }
             } catch (e: Throwable) {
                 runOnUiThread {
-                    pingResultText.text = "پینگ نود ❌ ${e.message}"
+                    pingResultText.text = "پینگ نود ❌ ${ErrorTranslator.translate(e.message)}"
                     chipPingText.text = "Ping: timeout"
                     chipPingText.setTextColor(Color.parseColor("#C62828"))
                     appendLog("[Ping] FAILED ${parsed.address}:${parsed.port} -> ${e.message}")
@@ -686,24 +710,22 @@ class MainActivity : AppCompatActivity() {
             openDetailPage(pageSubscription, "اشتراک و انتخاب نود")
             return
         }
-
         statusBadge.text = "در حال اتصال"
         disconnectHintText.text = "در حال آماده‌سازی کانفیگ..."
         appendLog("[VPN] Parsing config for full VPN...")
 
         Thread {
             try {
-                val parsed = ConfigBuilder.parse(raw, fragCheck.isChecked, rotate)
+                val parsed = ConfigBuilder.parse(this, raw, getCurrentProfileId(), rotate)
                 lastParsed = parsed
 
                 VpnState.currentInput = raw
                 VpnState.currentNodeIndex = parsed.nodeIndex - 1
-                VpnState.currentFragmentEnabled = fragCheck.isChecked
+                VpnState.currentFragmentProfile = getCurrentProfileId()
                 VpnState.totalNodes = parsed.totalNodes
                 VpnState.currentNodeInfo = "${parsed.protocol} • ${parsed.address}:${parsed.port}"
 
-                val cfgFile = File(filesDir, "xray_config.json")
-                cfgFile.writeText(parsed.configJson)
+                File(filesDir, "xray_config.json").writeText(parsed.configJson)
 
                 runOnUiThread {
                     nodeInfoText.text = VpnState.currentNodeInfo
@@ -712,17 +734,13 @@ class MainActivity : AppCompatActivity() {
                     appendLog("[Config] Selected ${parsed.address}:${parsed.port} (${parsed.protocol})")
 
                     val prepareIntent = VpnService.prepare(this)
-                    if (prepareIntent != null) {
-                        appendLog("[VPN] درخواست مجوز VPN از اندروید...")
-                        vpnPermissionLauncher.launch(prepareIntent)
-                    } else {
-                        launchVpnService()
-                    }
+                    if (prepareIntent != null) vpnPermissionLauncher.launch(prepareIntent)
+                    else launchVpnService()
                 }
             } catch (e: Throwable) {
                 runOnUiThread {
                     setMainDisconnectedUi()
-                    nodeInfoText.text = "خطا: ${e.message}"
+                    nodeInfoText.text = "خطا: ${ErrorTranslator.translate(e.message)}"
                     appendLog("[Error] ${e.message}")
                 }
             }
@@ -730,9 +748,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun launchVpnService() {
-        val intent = Intent(this, MyVpnService::class.java).apply {
-            action = MyVpnService.ACTION_START
-        }
+        val intent = Intent(this, MyVpnService::class.java).apply { action = MyVpnService.ACTION_START }
         ContextCompat.startForegroundService(this, intent)
         statusBadge.text = "در حال اتصال"
         vpnStatusText.text = "VPN: در حال اتصال..."
@@ -748,12 +764,9 @@ class MainActivity : AppCompatActivity() {
                 val info = UpdateManager.checkLatest()
                 val currentCode = UpdateManager.currentVersionCode(this)
                 val existing = UpdateManager.getDownloadedApkForVersion(this, info.versionNumber)
-
                 runOnUiThread {
                     if (info.versionNumber > currentCode) {
                         updateStatusText.text = "آپدیت جدید یافت شد: ${info.tagName} (نسخه فعلی $currentCode)"
-                        appendLog("[Update] New version found: ${info.tagName}")
-
                         if (existing != null && existing.exists()) {
                             downloadedApk = existing
                             installUpdateButton.visibility = View.VISIBLE
@@ -762,12 +775,9 @@ class MainActivity : AppCompatActivity() {
                             updateProgress.progress = 100
                             updateStatusText.text = "آپدیت ${info.tagName} قبلاً دانلود شده؛ روی «نصب آپدیت» بزن"
                             attemptInstall(existing)
-                        } else {
-                            downloadUpdate(info)
-                        }
+                        } else downloadUpdate(info)
                     } else {
                         updateStatusText.text = "برنامه به‌روز است ✅ (آخرین نسخه: ${info.tagName})"
-                        appendLog("[Update] Already up to date (current=$currentCode, latest=${info.versionNumber})")
                         if (existing != null && existing.exists()) {
                             downloadedApk = existing
                             installUpdateButton.visibility = View.VISIBLE
@@ -777,7 +787,6 @@ class MainActivity : AppCompatActivity() {
             } catch (e: Throwable) {
                 runOnUiThread {
                     updateStatusText.text = "بررسی آپدیت ناموفق: ${e.message}"
-                    appendLog("[Update] Check failed: ${e.message}")
                 }
             }
         }.start()
@@ -791,15 +800,12 @@ class MainActivity : AppCompatActivity() {
             updateProgress.progress = 0
             installUpdateButton.visibility = View.GONE
         }
-        appendLog("[Update] Downloading ${info.fileName} ...")
-
         Thread {
             try {
                 val apk = UpdateManager.downloadApk(this, info) { pct ->
                     runOnUiThread {
-                        if (pct < 0) {
-                            updateProgress.isIndeterminate = true
-                        } else {
+                        if (pct < 0) updateProgress.isIndeterminate = true
+                        else {
                             updateProgress.isIndeterminate = false
                             updateProgress.progress = pct
                             updateStatusText.text = "در حال دانلود آپدیت ${info.tagName}... $pct٪"
@@ -812,14 +818,12 @@ class MainActivity : AppCompatActivity() {
                     updateProgress.progress = 100
                     installUpdateButton.visibility = View.VISIBLE
                     updateStatusText.text = "دانلود کامل شد (${apk.length() / 1024} KB)؛ در حال باز کردن نصب‌کننده..."
-                    appendLog("[Update] Downloaded to ${apk.absolutePath}")
                     attemptInstall(apk)
                 }
             } catch (e: Throwable) {
                 runOnUiThread {
                     updateProgress.isIndeterminate = false
                     updateStatusText.text = "خطا در دانلود آپدیت: ${e.message}"
-                    appendLog("[Update] Download failed: ${e.message}")
                 }
             }
         }.start()
@@ -829,21 +833,15 @@ class MainActivity : AppCompatActivity() {
         if (!UpdateManager.canInstallPackages(this)) {
             pendingInstall = true
             updateStatusText.text = "برای نصب خودکار، اجازه «نصب برنامه‌های ناشناس» را به MyVPN بدهید..."
-            appendLog("[Update] Unknown sources permission needed; opening settings...")
             UpdateManager.openUnknownSourcesSettings(this)
             return
         }
         try {
             val started = UpdateManager.installApk(this, apk)
-            if (started) {
-                updateStatusText.text = "نصب‌کننده اندروید باز شد؛ لطفاً «نصب/به‌روزرسانی» را بزنید"
-            } else {
-                pendingInstall = true
-                updateStatusText.text = "اجازه نصب داده نشد؛ بعد از فعال‌سازی دوباره تلاش کن"
-            }
+            if (started) updateStatusText.text = "نصب‌کننده اندروید باز شد؛ لطفاً «نصب/به‌روزرسانی» را بزنید"
+            else pendingInstall = true
         } catch (e: Throwable) {
             updateStatusText.text = "خطا در باز کردن نصب‌کننده: ${e.message}"
-            appendLog("[Update] Installer error: ${e.message}")
         }
     }
 
@@ -856,7 +854,6 @@ class MainActivity : AppCompatActivity() {
                 attemptInstall(apk)
             }
         }
-
         if (VpnState.connected) {
             setMainConnectedUi()
             vpnStatusText.text = "VPN: ${VpnState.statusText}"
@@ -882,8 +879,6 @@ class MainActivity : AppCompatActivity() {
             return
         }
         testResultText.text = "نتیجه تست اتصال: در حال تست..."
-        appendLog("[Test] Testing SOCKS5 -> api.ipify.org ...")
-
         Thread {
             try {
                 val ip = ProxyTester.testThroughSocks()
@@ -893,7 +888,7 @@ class MainActivity : AppCompatActivity() {
                 }
             } catch (e: Throwable) {
                 runOnUiThread {
-                    testResultText.text = "نتیجه تست اتصال ❌ ${e.message}"
+                    testResultText.text = "نتیجه تست اتصال ❌ ${ErrorTranslator.translate(e.message)}"
                     appendLog("[Test] FAILED: ${e.message}")
                 }
             }
@@ -907,10 +902,7 @@ class MainActivity : AppCompatActivity() {
             openDetailPage(pageSubscription, "اشتراک و انتخاب نود")
             return
         }
-
-        if (XrayManager.isRunning) {
-            XrayManager.stop()
-        }
+        if (XrayManager.isRunning) XrayManager.stop()
 
         statusBadge.text = "در حال اتصال"
         disconnectHintText.text = "در حال اتصال هسته..."
@@ -920,12 +912,12 @@ class MainActivity : AppCompatActivity() {
 
         Thread {
             try {
-                val parsed = ConfigBuilder.parse(raw, fragCheck.isChecked, rotate)
+                val parsed = ConfigBuilder.parse(this, raw, getCurrentProfileId(), rotate)
                 lastParsed = parsed
 
                 VpnState.currentInput = raw
                 VpnState.currentNodeIndex = parsed.nodeIndex - 1
-                VpnState.currentFragmentEnabled = fragCheck.isChecked
+                VpnState.currentFragmentProfile = getCurrentProfileId()
                 VpnState.totalNodes = parsed.totalNodes
                 VpnState.currentNodeInfo = "${parsed.protocol} • ${parsed.address}:${parsed.port}"
 
@@ -935,32 +927,25 @@ class MainActivity : AppCompatActivity() {
                     appendLog("[Config] Selected ${parsed.address}:${parsed.port} (${parsed.protocol})")
                 }
 
-                XrayManager.start(
-                    context = this,
-                    configJson = parsed.configJson,
-                    onResult = { ok, msg ->
-                        runOnUiThread {
-                            if (ok) {
-                                setMainConnectedUi()
-                                startConnectionTimer()
-                                Thread {
-                                    Thread.sleep(1200)
-                                    runConnectivityTest()
-                                }.start()
-                            } else {
-                                setMainDisconnectedUi()
-                            }
-                            appendLog("[Core] $msg")
+                XrayManager.start(this, parsed.configJson, { ok, msg ->
+                    runOnUiThread {
+                        if (ok) {
+                            setMainConnectedUi()
+                            startConnectionTimer()
+                            Thread {
+                                Thread.sleep(1200)
+                                runConnectivityTest()
+                            }.start()
+                        } else {
+                            setMainDisconnectedUi()
                         }
-                    },
-                    onLog = { line ->
-                        runOnUiThread { appendLog(line) }
+                        appendLog("[Core] $msg")
                     }
-                )
+                }, { line -> runOnUiThread { appendLog(line) } })
             } catch (e: Throwable) {
                 runOnUiThread {
                     setMainDisconnectedUi()
-                    nodeInfoText.text = "خطا: ${e.message}"
+                    nodeInfoText.text = "خطا: ${ErrorTranslator.translate(e.message)}"
                     appendLog("[Error] ${e.message}")
                 }
             }

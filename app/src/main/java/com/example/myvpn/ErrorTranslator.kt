@@ -1,7 +1,6 @@
 package com.example.myvpn
 
 object ErrorTranslator {
-
     fun translate(error: String?): String {
         val e = error ?: return "خطای ناشناخته"
         return when {
@@ -9,7 +8,7 @@ object ErrorTranslator {
                 "سرور در دسترس نیست؛ نود را عوض کنید یا «نود بعدی» را بزنید"
             e.contains("tls handshake", true) || e.contains("unexpected eof", true) ||
                     e.contains("EOF while reading", true) ->
-                "هندشیک TLS شکست؛ پروفایل Fragment را تغییر دهید (ملایم یا شدید) یا SNI را چک کنید"
+                "هندشیک TLS شکست؛ پروفایل Fragment را تغییر دهید (ملایم یا شدید)"
             e.contains("context deadline", true) || e.contains("i/o timeout", true) ||
                     e.contains("timeout", true) ->
                 "تایم‌اوت شد؛ اینترنت یا نود مشکل دارد"
@@ -21,17 +20,8 @@ object ErrorTranslator {
                 "شبکه در دسترس نیست؛ اتصال اینترنت گوشی را چک کنید"
             e.contains("Socket closed", true) || e.contains("Socket is closed", true) ->
                 "اتصال بسته شد؛ دوباره تلاش کنید"
-            e.contains("SOCKS5 CONNECT failed", true) -> {
-                when {
-                    e.contains("host unreachable", true) || e.contains("network unreachable", true) ->
-                        "نود به مقصد دسترسی ندارد؛ نود دیگری امتحان کنید"
-                    e.contains("connection refused", true) ->
-                        "سرور مقصد اتصال را رد کرد"
-                    e.contains("not allowed", true) ->
-                        "اتصال به مقصد مسدود شده است"
-                    else -> "اتصال از طریق نود شکست خورد"
-                }
-            }
+            e.contains("SOCKS5 CONNECT failed", true) ->
+                "اتصال از طریق نود شکست خورد؛ نود دیگری امتحان کنید"
             e.contains("Empty reply", true) ->
                 "پاسخ خالی از سرور؛ احتمالاً نود مرده یا مسدود است"
             e.contains("UnsatisfiedLinkError", true) ->

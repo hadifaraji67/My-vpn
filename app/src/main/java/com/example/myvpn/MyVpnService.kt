@@ -15,26 +15,13 @@ import java.net.InetSocketAddress
 import java.net.Socket
 
 object VpnState {
-    @Volatile
-    var connected: Boolean = false
-
-    @Volatile
-    var statusText: String = "خاموش"
-
-    @Volatile
-    var currentNodeInfo: String = "اتصال هوشمند"
-
-    @Volatile
-    var currentInput: String? = null
-
-    @Volatile
-    var currentNodeIndex: Int = 0
-
-    @Volatile
-    var currentFragmentEnabled: Boolean = true
-
-    @Volatile
-    var totalNodes: Int = 1
+    @Volatile var connected: Boolean = false
+    @Volatile var statusText: String = "خاموش"
+    @Volatile var currentNodeInfo: String = "اتصال هوشمند"
+    @Volatile var currentInput: String? = null
+    @Volatile var currentNodeIndex: Int = 0
+    @Volatile var currentFragmentProfile: String = "normal"
+    @Volatile var totalNodes: Int = 1
 
     var onLog: ((String) -> Unit)? = null
     var onStatusChanged: ((Boolean, String) -> Unit)? = null
@@ -47,11 +34,9 @@ class MyVpnService : VpnService() {
     private val notifId = 1001
 
     private var watchdogThread: Thread? = null
-    @Volatile
-    private var watchdogRunning = false
+    @Volatile private var watchdogRunning = false
     private val failoverLock = Any()
-    @Volatile
-    private var isFailoverInProgress = false
+    @Volatile private var isFailoverInProgress = false
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
@@ -76,8 +61,7 @@ class MyVpnService : VpnService() {
     private fun log(msg: String) {
         VpnState.onLog?.invoke(msg)
         try {
-            val logFile = File(filesDir, "vpn_debug.log")
-            logFile.appendText("${System.currentTimeMillis()} $msg\n")
+            File(filesDir, "vpn_debug.log").appendText("${System.currentTimeMillis()} $msg\n")
         } catch (_: Throwable) {}
     }
 
@@ -91,25 +75,16 @@ class MyVpnService : VpnService() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             if (nm.getNotificationChannel(channelId) == null) {
-                val ch = NotificationChannel(
-                    channelId,
-                    "MyVPN",
-                    NotificationManager.IMPORTANCE_LOW
+                nm.createNotificationChannel(
+                    NotificationChannel(channelId, "MyVPN", NotificationManager.IMPORTANCE_LOW)
                 )
-                nm.createNotificationChannel(ch)
             }
         }
-
-        val stopIntent = Intent(this, MyVpnService::class.java).apply {
-            action = ACTION_STOP
-        }
+        val stopIntent = Intent(this, MyVpnService::class.java).apply { action = ACTION_STOP }
         val pi = PendingIntent.getService(
-            this,
-            1,
-            stopIntent,
+            this, 1, stopIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-
         val notification = NotificationCompat.Builder(this, channelId)
             .setContentTitle("MyVPN متصل است")
             .setContentText("ترافیک از تونل Xray عبور می‌کند")
@@ -117,7 +92,6 @@ class MyVpnService : VpnService() {
             .setOngoing(true)
             .addAction(0, "قطع VPN", pi)
             .build()
-
         try {
             if (Build.VERSION.SDK_INT >= 34) {
                 startForeground(notifId, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
@@ -144,25 +118,15 @@ class MyVpnService : VpnService() {
             val configJson = cfgFile.readText()
 
             if (!XrayManager.isRunning) {
-                XrayManager.start(
-                    context = this,
-                    configJson = configJson,
-                    onResult = { ok, msg ->
-                        log("[VPN] Xray start -> ok=$ok msg=$msg")
-                    },
-                    onLog = { line ->
-                        log(line)
-                    }
-                )
+                XrayManager.start(this, configJson, { ok, msg ->
+                    log("[VPN] Xray start -> ok=$ok msg=$msg")
+                }, { line -> log(line) })
             }
 
-            // انتظار هوشمندانه تا باز شدن پورت 10808 (حداکثر ~۳ ثانیه)
             var portReady = false
             for (i in 0 until 20) {
                 try {
-                    Socket().use { s ->
-                        s.connect(InetSocketAddress("127.0.0.1", 10808), 150)
-                    }
+                    Socket().use { s -> s.connect(InetSocketAddress("127.0.0.1", 10808), 150) }
                     portReady = true
                     break
                 } catch (_: Throwable) {
@@ -171,11 +135,7 @@ class MyVpnService : VpnService() {
             }
             log("[VPN] Xray port 10808 ready=$portReady")
 
-            log("[VPN] Creating TUN...")
-            tunPfd?.let {
-                runCatching { it.close() }
-                tunPfd = null
-            }
+            tunPfd?.let { runCatching { it.close() } ; tunPfd = null }
 
             val builder = Builder()
                 .setSession("MyVPN")
@@ -190,6 +150,11 @@ class MyVpnService : VpnService() {
             } catch (t: Throwable) {
                 log("[VPN] addDisallowedApplication failed: ${t.message}")
             }
+
+            try {
+                builder.addAddress("fd00::2", 128)
+                builder.addRoute("::", 0)
+            } catch (_: Throwable) {}
 
             val pfd = builder.establish()
             if (pfd == null) {
@@ -252,18 +217,10 @@ class MyVpnService : VpnService() {
         watchdogThread = Thread {
             var consecutiveFails = 0
             while (watchdogRunning) {
-                try {
-                    Thread.sleep(10000)
-                } catch (e: InterruptedException) {
-                    break
-                }
+                try { Thread.sleep(10000) } catch (e: InterruptedException) { break }
                 if (!watchdogRunning || !VpnState.connected) break
 
-                val healthy = healthCheck()
-                if (healthy) {
-                    if (consecutiveFails > 0) {
-                        log("[Watchdog] Connection healthy again")
-                    }
+                if (healthCheck()) {
                     consecutiveFails = 0
                 } else {
                     consecutiveFails++
@@ -285,13 +242,8 @@ class MyVpnService : VpnService() {
 
     private fun healthCheck(): Boolean {
         return try {
-            val result = ProxyTester.testThroughSocks(
-                targetHost = "api.ipify.org",
-                targetPort = 80,
-                timeoutMs = 4000
-            )
-            result.isNotEmpty()
-        } catch (t: Throwable) {
+            ProxyTester.testThroughSocks(targetHost = "api.ipify.org", targetPort = 80, timeoutMs = 4000).isNotEmpty()
+        } catch (_: Throwable) {
             false
         }
     }
@@ -309,9 +261,7 @@ class MyVpnService : VpnService() {
                 }
 
                 val input = VpnState.currentInput
-                val fragmentEnabled = VpnState.currentFragmentEnabled
                 var currentIndex = VpnState.currentNodeIndex
-
                 if (input.isNullOrEmpty()) {
                     log("[Watchdog] No input link for failover")
                     return
@@ -319,7 +269,6 @@ class MyVpnService : VpnService() {
 
                 val links = ConfigBuilder.extractAllLinks(input)
                 if (links.size <= 1) {
-                    log("[Watchdog] Only one node, cannot failover")
                     notifyStatus(false, "اتصال قطع شد - نود دیگری وجود ندارد")
                     return
                 }
@@ -328,24 +277,18 @@ class MyVpnService : VpnService() {
                 for (attempt in 1..maxAttempts) {
                     currentIndex = (currentIndex + 1) % links.size
                     log("[Watchdog] Failover attempt $attempt -> node index $currentIndex")
-
                     try {
-                        val parsed = ConfigBuilder.parseWithIndex(input, currentIndex, fragmentEnabled)
-
-                        val cfgFile = File(filesDir, "xray_config.json")
-                        cfgFile.writeText(parsed.configJson)
+                        val parsed = ConfigBuilder.parseWithIndex(
+                            this, input, currentIndex, VpnState.currentFragmentProfile
+                        )
+                        File(filesDir, "xray_config.json").writeText(parsed.configJson)
 
                         XrayManager.stop()
                         Thread.sleep(800)
 
-                        XrayManager.start(
-                            context = this,
-                            configJson = parsed.configJson,
-                            onResult = { ok, msg ->
-                                log("[Watchdog] Xray start attempt $attempt: $ok $msg")
-                            },
-                            onLog = { line -> log(line) }
-                        )
+                        XrayManager.start(this, parsed.configJson, { ok, msg ->
+                            log("[Watchdog] Xray start attempt $attempt: $ok $msg")
+                        }, { line -> log(line) })
 
                         Thread.sleep(2500)
 
@@ -363,9 +306,7 @@ class MyVpnService : VpnService() {
                     }
                 }
 
-                log("[Watchdog] All failover attempts failed")
                 notifyStatus(false, "اتصال قطع شد - هیچ نودی جواب نداد (Kill Switch فعال)")
-                // TUN stays open = kill switch, no traffic leak
             } catch (t: Throwable) {
                 log("[Watchdog] Failover fatal: ${t.message}")
             } finally {
@@ -377,10 +318,7 @@ class MyVpnService : VpnService() {
     private fun stopVpn() {
         log("[VPN] Stopping VPN...")
         stopWatchdog()
-        try {
-            tunPfd?.close()
-        } catch (_: Throwable) {
-        }
+        try { tunPfd?.close() } catch (_: Throwable) {}
         tunPfd = null
         XrayManager.stop()
         notifyStatus(false, "خاموش")
@@ -391,10 +329,7 @@ class MyVpnService : VpnService() {
     override fun onDestroy() {
         super.onDestroy()
         stopWatchdog()
-        try {
-            tunPfd?.close()
-        } catch (_: Throwable) {
-        }
+        try { tunPfd?.close() } catch (_: Throwable) {}
         tunPfd = null
         VpnState.connected = false
     }

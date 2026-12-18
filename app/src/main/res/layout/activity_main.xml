@@ -6,7 +6,6 @@
     android:layout_height="match_parent"
     android:layoutDirection="ltr">
 
-    <!-- =================== محتوای اصلی =================== -->
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent">
@@ -18,7 +17,6 @@
             android:orientation="vertical"
             android:padding="16dp">
 
-            <!-- نوار بالا -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -49,7 +47,6 @@
                     android:src="@drawable/ic_menu" />
             </LinearLayout>
 
-            <!-- کپسول وضعیت -->
             <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -78,7 +75,6 @@
                     android:textStyle="bold" />
             </LinearLayout>
 
-            <!-- چیپ‌های وضعیت زنده (Fragment / Failover / Ping) -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -94,7 +90,7 @@
                     android:background="@drawable/bg_status_pill"
                     android:paddingHorizontal="10dp"
                     android:paddingVertical="4dp"
-                    android:text="Fragment: روشن"
+                    android:text="Fragment: معمولی"
                     android:textColor="#2E7D32"
                     android:textSize="11sp" />
 
@@ -122,7 +118,6 @@
                     android:textSize="11sp" />
             </LinearLayout>
 
-            <!-- تایمر -->
             <TextView
                 android:id="@+id/connectionTimeText"
                 android:layout_width="match_parent"
@@ -145,7 +140,6 @@
                 android:textColor="#4E6B4E"
                 android:textSize="13sp" />
 
-            <!-- دکمه پاور بزرگ -->
             <FrameLayout
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
@@ -168,7 +162,6 @@
                 </FrameLayout>
             </FrameLayout>
 
-            <!-- کارت‌های سرعت -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -269,7 +262,6 @@
                 </com.google.android.material.card.MaterialCardView>
             </LinearLayout>
 
-            <!-- نوار پایین: انتخاب نود -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/serverBar"
                 android:layout_width="match_parent"
@@ -326,10 +318,8 @@
                         android:src="@drawable/ic_chevron_right" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
-
         </LinearLayout>
 
-        <!-- =================== پوشش صفحات تنظیمات =================== -->
         <FrameLayout
             android:id="@+id/detailOverlay"
             android:layout_width="match_parent"
@@ -386,7 +376,6 @@
                         android:layout_height="wrap_content"
                         android:padding="14dp">
 
-                        <!-- صفحه ۱: اشتراک و انتخاب نود -->
                         <LinearLayout
                             android:id="@+id/pageSubscription"
                             android:layout_width="match_parent"
@@ -409,7 +398,48 @@
                                     <TextView
                                         android:layout_width="match_parent"
                                         android:layout_height="wrap_content"
-                                        android:text="لینک VLESS / VMess / Trojan / SS یا لینک اشتراک (ذخیره خودکار):"
+                                        android:text="کش اشتراک (برای کار در حالت آفلاین):"
+                                        android:textColor="@color/text_dark"
+                                        android:textSize="13sp"
+                                        android:textStyle="bold" />
+
+                                    <TextView
+                                        android:id="@+id/subscriptionAgeText"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="6dp"
+                                        android:text="هنوز ذخیره نشده"
+                                        android:textColor="@color/text_muted"
+                                        android:textSize="12sp" />
+
+                                    <com.google.android.material.button.MaterialButton
+                                        android:id="@+id/subscriptionRefreshButton"
+                                        style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="8dp"
+                                        android:text="بروزرسانی از سرور"
+                                        app:cornerRadius="8dp" />
+                                </LinearLayout>
+                            </com.google.android.material.card.MaterialCardView>
+
+                            <com.google.android.material.card.MaterialCardView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginBottom="12dp"
+                                app:cardCornerRadius="12dp"
+                                app:cardElevation="2dp">
+
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:orientation="vertical"
+                                    android:padding="14dp">
+
+                                    <TextView
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:text="لینک VLESS / VMess / Trojan / SS یا لینک اشتراک:"
                                         android:textColor="@color/text_dark"
                                         android:textSize="13sp"
                                         android:textStyle="bold" />
@@ -498,7 +528,6 @@
                             </com.google.android.material.card.MaterialCardView>
                         </LinearLayout>
 
-                        <!-- صفحه ۲: تنظیمات اتصال -->
                         <LinearLayout
                             android:id="@+id/pageConnection"
                             android:layout_width="match_parent"
@@ -526,36 +555,81 @@
                                         android:text="جابجایی خودکار نود در صورت قطعی اتصال (Auto-Failover)"
                                         android:textColor="@color/text_dark" />
 
-                                    <CheckBox
-                                        android:id="@+id/fragmentCheck"
-                                        android:layout_width="match_parent"
-                                        android:layout_height="wrap_content"
-                                        android:checked="true"
-                                        android:text="فعال‌سازی Fragment (عبور بهتر از فیلترینگ ایران)"
-                                        android:textColor="@color/text_dark" />
-
                                     <TextView
                                         android:layout_width="match_parent"
                                         android:layout_height="wrap_content"
                                         android:layout_marginTop="10dp"
-                                        android:text="تنظیمات داخلی اتصال:"
+                                        android:layout_marginBottom="6dp"
+                                        android:text="پروفایل Fragment (برای ISPهای مختلف ایران):"
                                         android:textColor="@color/text_dark"
                                         android:textSize="13sp"
                                         android:textStyle="bold" />
 
+                                    <HorizontalScrollView
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginBottom="10dp">
+
+                                        <com.google.android.material.button.MaterialButtonToggleGroup
+                                            android:id="@+id/fragmentProfileGroup"
+                                            android:layout_width="wrap_content"
+                                            android:layout_height="wrap_content"
+                                            app:singleSelection="true"
+                                            app:selectionRequired="true">
+
+                                            <com.google.android.material.button.MaterialButton
+                                                android:id="@+id/profileOff"
+                                                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                                                android:layout_width="wrap_content"
+                                                android:layout_height="wrap_content"
+                                                android:text="خاموش"
+                                                android:textSize="12sp" />
+
+                                            <com.google.android.material.button.MaterialButton
+                                                android:id="@+id/profileNormal"
+                                                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                                                android:layout_width="wrap_content"
+                                                android:layout_height="wrap_content"
+                                                android:text="معمولی"
+                                                android:textSize="12sp" />
+
+                                            <com.google.android.material.button.MaterialButton
+                                                android:id="@+id/profileSoft"
+                                                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                                                android:layout_width="wrap_content"
+                                                android:layout_height="wrap_content"
+                                                android:text="ملایم"
+                                                android:textSize="12sp" />
+
+                                            <com.google.android.material.button.MaterialButton
+                                                android:id="@+id/profileSevere"
+                                                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                                                android:layout_width="wrap_content"
+                                                android:layout_height="wrap_content"
+                                                android:text="شدید"
+                                                android:textSize="12sp" />
+
+                                            <com.google.android.material.button.MaterialButton
+                                                android:id="@+id/profileAggressive"
+                                                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                                                android:layout_width="wrap_content"
+                                                android:layout_height="wrap_content"
+                                                android:text="تهاجمی"
+                                                android:textSize="12sp" />
+                                        </com.google.android.material.button.MaterialButtonToggleGroup>
+                                    </HorizontalScrollView>
+
                                     <TextView
                                         android:layout_width="match_parent"
                                         android:layout_height="wrap_content"
-                                        android:layout_marginTop="6dp"
                                         android:lineSpacingExtra="4dp"
-                                        android:text="• DNS: 1.1.1.1 و 8.8.8.8 (از طریق تونل برای عبور از Poisoning ایران)\n• IPv4 اجباری برای پایداری در شبکه موبایل\n• سایت‌های .ir و IPهای داخلی مستقیم (بدون عبور از تونل)\n• Fragment با packets=1-1، length=100-200، interval=1-1\n• Watchdog هر ۱۰ ثانیه سلامت اتصال را بررسی می‌کند\n• Kill Switch: در صورت قطعی، TUN باز می‌ماند تا IP لو نرود"
+                                        android:text="• DNS از طریق تونل (جلوگیری از Poisoning)\n• IPv6 بلاک شده برای جلوگیری از نشت\n• سایت‌های .ir و IPهای داخلی مستقیم\n• Watchdog و Kill Switch فعال"
                                         android:textColor="@color/text_muted"
                                         android:textSize="12sp" />
                                 </LinearLayout>
                             </com.google.android.material.card.MaterialCardView>
                         </LinearLayout>
 
-                        <!-- صفحه ۳: تست اتصال و پینگ -->
                         <LinearLayout
                             android:id="@+id/pageTest"
                             android:layout_width="match_parent"
@@ -634,7 +708,7 @@
                                         android:layout_width="match_parent"
                                         android:layout_height="wrap_content"
                                         android:layout_marginTop="10dp"
-                                        android:text="برای تست همه نودها روی «پینگ همه» بزنید؛ روی هر نود بزنید تا مستقیم وصل شوید."
+                                        android:text="روی «پینگ همه» بزنید؛ سپس روی هر نود بزنید تا وصل شوید."
                                         android:textColor="@color/text_muted"
                                         android:textSize="11sp" />
 
@@ -657,7 +731,6 @@
                             </com.google.android.material.card.MaterialCardView>
                         </LinearLayout>
 
-                        <!-- صفحه ۴: کنترل هسته -->
                         <LinearLayout
                             android:id="@+id/pageCore"
                             android:layout_width="match_parent"
@@ -681,7 +754,7 @@
                                         android:layout_width="match_parent"
                                         android:layout_height="wrap_content"
                                         android:lineSpacingExtra="4dp"
-                                        android:text="در این بخش می‌توانید هسته Xray را به‌صورت دستی فقط روی SOCKS5 محلی (127.0.0.1:10808) روشن یا خاموش کنید. برای VPN کل گوشی از دکمه پاور در صفحه اصلی استفاده کنید."
+                                        android:text="کنترل دستی هسته Xray روی SOCKS5 محلی (127.0.0.1:10808). برای VPN کل گوشی از دکمه پاور در صفحه اصلی استفاده کنید."
                                         android:textColor="@color/text_dark"
                                         android:textSize="13sp" />
 
@@ -716,7 +789,6 @@
                             </com.google.android.material.card.MaterialCardView>
                         </LinearLayout>
 
-                        <!-- صفحه ۵: لاگ زنده -->
                         <LinearLayout
                             android:id="@+id/pageLog"
                             android:layout_width="match_parent"
@@ -794,7 +866,6 @@
                             </com.google.android.material.card.MaterialCardView>
                         </LinearLayout>
 
-                        <!-- صفحه ۶: بروزرسانی -->
                         <LinearLayout
                             android:id="@+id/pageUpdate"
                             android:layout_width="match_parent"
@@ -869,7 +940,6 @@
                             </com.google.android.material.card.MaterialCardView>
                         </LinearLayout>
 
-                        <!-- صفحه ۷: درباره -->
                         <LinearLayout
                             android:id="@+id/pageAbout"
                             android:layout_width="match_parent"
@@ -911,20 +981,18 @@
                                         android:layout_height="wrap_content"
                                         android:layout_marginTop="12dp"
                                         android:lineSpacingExtra="4dp"
-                                        android:text="کلاینت اندروید مبتنی بر هسته Xray برای عبور پایدار از فیلترینگ در ایران.\n\nویژگی‌ها:\n• پشتیبانی از VLESS (Reality و Vision)، VMess، Trojan و Shadowsocks\n• Fragment برای مقابله با DPI\n• مسیریابی مستقیم سایت‌های ایرانی و DNS از طریق تونل\n• VPN کل گوشی با hev-socks5-tunnel\n• Watchdog، Kill Switch و Auto-Failover\n• پینگ موازی همه نودها و اتصال سریع به بهترین نود\n• بروزرسانی خودکار از گیت‌هاب\n\nمخزن گیت‌هاب: hadifaraji67/My-vpn"
+                                        android:text="کلاینت اندروید مبتنی بر هسته Xray برای ایران.\n\nویژگی‌ها:\n• VLESS (Reality/Vision)، VMess، Trojan، Shadowsocks\n• پروفایل‌های Fragment برای ISPهای ایران\n• DNS از طریق تونل + بلاک IPv6\n• Watchdog، Kill Switch، Auto-Failover\n• پینگ موازی همه نودها\n• کش اشتراک برای حالت آفلاین\n• بروزرسانی خودکار از گیت‌هاب"
                                         android:textColor="@color/text_dark"
                                         android:textSize="13sp" />
                                 </LinearLayout>
                             </com.google.android.material.card.MaterialCardView>
                         </LinearLayout>
-
                     </FrameLayout>
                 </ScrollView>
             </LinearLayout>
         </FrameLayout>
     </FrameLayout>
 
-    <!-- =================== سایدبار منوی تمیز =================== -->
     <ScrollView
         android:id="@+id/drawerContent"
         android:layout_width="300dp"
@@ -1024,7 +1092,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="لینک اشتراک، VLESS/VMess/Trojan/SS، نود بعدی"
+                            android:text="لینک اشتراک، VLESS/VMess/Trojan/SS، کش"
                             android:textColor="@color/text_muted"
                             android:textSize="11sp" />
                     </LinearLayout>
@@ -1079,7 +1147,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Fragment، Auto-Failover، DNS و مسیریابی"
+                            android:text="پروفایل Fragment، Auto-Failover، DNS"
                             android:textColor="@color/text_muted"
                             android:textSize="11sp" />
                     </LinearLayout>
@@ -1134,7 +1202,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="تست IP، پینگ تکی و پینگ موازی همه نودها"
+                            android:text="تست IP و پینگ موازی همه نودها"
                             android:textColor="@color/text_muted"
                             android:textSize="11sp" />
                     </LinearLayout>
@@ -1365,7 +1433,6 @@
                         android:src="@drawable/ic_chevron_right" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
-
         </LinearLayout>
     </ScrollView>
 </androidx.drawerlayout.widget.DrawerLayout>
