@@ -11,7 +11,6 @@ import android.os.Build
 import android.os.ParcelFileDescriptor
 import androidx.core.app.NotificationCompat
 import java.io.File
-import hev.htproxy.TProxyService
 
 object VpnState {
     @Volatile
@@ -32,7 +31,17 @@ class MyVpnService : VpnService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_START -> startVpn()
+            ACTION_START -> {
+                Thread {
+                    try {
+                        startVpn()
+                    } catch (t: Throwable) {
+                        log("[VPN] Fatal startVpn: ${t.javaClass.simpleName}: ${t.message}")
+                        notifyStatus(false, "خطا: ${t.javaClass.simpleName}: ${t.message}")
+                        stopVpn()
+                    }
+                }.start()
+            }
             ACTION_STOP -> stopVpn()
             else -> stopVpn()
         }
@@ -41,6 +50,10 @@ class MyVpnService : VpnService() {
 
     private fun log(msg: String) {
         VpnState.onLog?.invoke(msg)
+        try {
+            val logFile = File(filesDir, "vpn_debug.log")
+            logFile.appendText("${System.currentTimeMillis()} $msg\n")
+        } catch (_: Throwable) {}
     }
 
     private fun notifyStatus(connected: Boolean, text: String) {
@@ -88,8 +101,14 @@ class MyVpnService : VpnService() {
     }
 
     private fun startVpn() {
-        startForegroundNotification()
         notifyStatus(false, "در حال اتصال...")
+
+        try {
+            startForegroundNotification()
+        } catch (t: Throwable) {
+            log("[VPN] startForegroundNotification throwable: ${t.javaClass.simpleName}: ${t.message}")
+        }
+
         log("[VPN] Starting VPN service...")
 
         try {
@@ -102,7 +121,6 @@ class MyVpnService : VpnService() {
             }
             val configJson = cfgFile.readText()
 
-            // ۱) مطمئن شویم هسته Xray روشن است
             if (!XrayManager.isRunning) {
                 XrayManager.start(
                     context = this,
@@ -116,10 +134,9 @@ class MyVpnService : VpnService() {
                 )
             }
 
-            // کمی صبر برای بالا آمدن پورت 10808
-            Thread.sleep(900)
+            Thread.sleep(1200)
+            log("[VPN] Creating TUN...")
 
-            // ۲) ساخت TUN
             tunPfd?.let {
                 runCatching { it.close() }
                 tunPfd = null
@@ -135,8 +152,8 @@ class MyVpnService : VpnService() {
 
             try {
                 builder.addDisallowedApplication(packageName)
-            } catch (e: Exception) {
-                log("[VPN] addDisallowedApplication failed: ${e.message}")
+            } catch (t: Throwable) {
+                log("[VPN] addDisallowedApplication failed: ${t.message}")
             }
 
             val pfd = builder.establish()
@@ -147,8 +164,8 @@ class MyVpnService : VpnService() {
                 return
             }
             tunPfd = pfd
+            log("[VPN] TUN established, fd=${pfd.fd}")
 
-            // ۳) نوشتن کانفیگ YAML برای hev-socks5-tunnel
             val yamlFile = File(filesDir, "hev_config.yaml")
             yamlFile.writeText(
                 """
@@ -167,9 +184,16 @@ class MyVpnService : VpnService() {
                 """.trimIndent()
             )
 
-            // ۴) شروع تونل TUN -> SOCKS5 با TProxyService
-            val ret = TProxyService.start(yamlFile.absolutePath, pfd.fd)
-            log("[VPN] TProxyService.start returned $ret")
+            log("[VPN] Starting HevBridge tunnel...")
+            val ret = try {
+                HevBridge.startTunnel(pfd.fd, yamlFile.absolutePath)
+            } catch (t: Throwable) {
+                log("[VPN] HevBridge throwable: ${t.javaClass.simpleName}: ${t.message}")
+                notifyStatus(false, "خطا در HevBridge: ${t.javaClass.simpleName}: ${t.message}")
+                stopVpn()
+                return
+            }
+            log("[VPN] HevBridge.startTunnel returned $ret")
 
             if (ret != 0) {
                 notifyStatus(false, "خطا در راه‌اندازی hev-socks5-tunnel (کد $ret)")
@@ -179,9 +203,9 @@ class MyVpnService : VpnService() {
 
             notifyStatus(true, "متصل ✅")
             log("[VPN] Tunnel started successfully")
-        } catch (e: Exception) {
-            notifyStatus(false, "خطا: ${e.message}")
-            log("[VPN] Exception: ${e.message}")
+        } catch (t: Throwable) {
+            notifyStatus(false, "خطا: ${t.javaClass.simpleName}: ${t.message}")
+            log("[VPN] Throwable: ${t.javaClass.simpleName}: ${t.message}")
             stopVpn()
         }
     }
@@ -190,12 +214,12 @@ class MyVpnService : VpnService() {
         log("[VPN] Stopping VPN...")
         try {
             tunPfd?.close()
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
         }
         tunPfd = null
         XrayManager.stop()
         notifyStatus(false, "خاموش")
-        stopForeground(true)
+        try { stopForeground(true) } catch (_: Throwable) {}
         stopSelf()
     }
 
@@ -203,7 +227,7 @@ class MyVpnService : VpnService() {
         super.onDestroy()
         try {
             tunPfd?.close()
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
         }
         tunPfd = null
         VpnState.connected = false

@@ -68,13 +68,12 @@ jobs:
           chmod +x app/src/main/jniLibs/arm64-v8a/libxray.so
           ls -lh app/src/main/jniLibs/arm64-v8a/libxray.so
 
-      - name: Build hev-socks5-tunnel with ndk-build
+      - name: Build hev-socks5-tunnel with our JNI via ndk-build
         run: |
           WORKSPACE="${GITHUB_WORKSPACE:-$(pwd)}"
           SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
           NDK_DIR=$(ls -d "$SDK_ROOT"/ndk/* 2>/dev/null | sort -V | tail -n 1 || true)
           if [ -z "$NDK_DIR" ]; then
-            echo "No NDK found, installing ndk;26.1.10909125..."
             sdkmanager "ndk;26.1.10909125"
             NDK_DIR=$(ls -d "$SDK_ROOT"/ndk/* | sort -V | tail -n 1)
           fi
@@ -82,21 +81,26 @@ jobs:
 
           TMPDIR=$(mktemp -d)
           cd "$TMPDIR"
-          git clone --recursive https://github.com/heiher/hev-socks5-tunnel.git jni
+          git clone --recursive https://github.com/heiher/hev-socks5-tunnel.git hev
+          cd hev
+
+          cp "$WORKSPACE/app/src/main/jni/hev_jni.c" src/hev_jni.c
+
+          if ! grep -q 'hev_jni.c' Android.mk; then
+            sed -i '/LOCAL_MODULE := hev-socks5-tunnel/a LOCAL_SRC_FILES += src/hev_jni.c' Android.mk
+          fi
 
           "$NDK_DIR/ndk-build" \
-            NDK_PROJECT_PATH=. \
-            APP_BUILD_SCRIPT=jni/Android.mk \
             APP_ABI=arm64-v8a \
             APP_PLATFORM=android-24 \
-            NDK_LIBS_OUT="$TMPDIR/libs" \
-            NDK_OUT="$TMPDIR/obj"
+            NDK_OUT="$TMPDIR/obj" \
+            NDK_LIBS_OUT="$TMPDIR/libs"
 
           mkdir -p "$WORKSPACE/app/src/main/jniLibs/arm64-v8a"
           cp "$TMPDIR/libs/arm64-v8a/libhev-socks5-tunnel.so" "$WORKSPACE/app/src/main/jniLibs/arm64-v8a/"
           ls -lh "$WORKSPACE/app/src/main/jniLibs/arm64-v8a/libhev-socks5-tunnel.so"
+          nm -D "$WORKSPACE/app/src/main/jniLibs/arm64-v8a/libhev-socks5-tunnel.so" | grep -i 'HevBridge' || echo "WARN: HevBridge symbol not found!"
           cd "$WORKSPACE"
-          rm -rf "$TMPDIR"
 
       - name: Build Release APK
         env:
