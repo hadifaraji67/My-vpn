@@ -42,7 +42,7 @@ jobs:
           echo "8933bad161af4178b1185d1a37fbf41ea5269c55" > "$ANDROID_HOME/licenses/android-sdk-preview-license"
           echo "d56f5187479451eabf01fb78af6dfcb131a6481e" > "$ANDROID_HOME/licenses/intel-android-extra-license"
           yes | sdkmanager --licenses > /dev/null 2>&1 || true
-          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0" "cmake;3.22.1" > /dev/null 2>&1 || true
+          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0" > /dev/null 2>&1 || true
 
       - name: Ensure fixed signing keystore
         run: |
@@ -68,7 +68,7 @@ jobs:
           chmod +x app/src/main/jniLibs/arm64-v8a/libxray.so
           ls -lh app/src/main/jniLibs/arm64-v8a/libxray.so
 
-      - name: Build hev-socks5-tunnel JNI with NDK Makefile
+      - name: Build hev-socks5-tunnel JNI with NDK clang
         run: |
           SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
           NDK_DIR=$(ls -d "$SDK_ROOT"/ndk/* 2>/dev/null | sort -V | tail -n 1 || true)
@@ -81,60 +81,27 @@ jobs:
 
           TOOLCHAIN="$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/bin"
           CC="$TOOLCHAIN/aarch64-linux-android24-clang"
-          AR="$TOOLCHAIN/llvm-ar"
-          RANLIB="$TOOLCHAIN/llvm-ranlib"
-          STRIP="$TOOLCHAIN/llvm-strip"
 
-          mkdir -p /tmp/ndk-bin
-          ln -sf "$CC" /tmp/ndk-bin/aarch64-linux-android24-gcc
-          ln -sf "$TOOLCHAIN/aarch64-linux-android24-clang++" /tmp/ndk-bin/aarch64-linux-android24-g++
-          ln -sf "$AR" /tmp/ndk-bin/aarch64-linux-android24-ar
-          ln -sf "$RANLIB" /tmp/ndk-bin/aarch64-linux-android24-ranlib
-          ln -sf "$STRIP" /tmp/ndk-bin/aarch64-linux-android24-strip
-          export PATH="/tmp/ndk-bin:$PATH"
-
-          # ۱) ساخت libyaml برای اندروید (arm64-v8a)
-          rm -rf /tmp/libyaml /tmp/libyaml_build
-          git clone --depth 1 https://github.com/yaml/libyaml.git /tmp/libyaml
-          cmake -S /tmp/libyaml -B /tmp/libyaml_build \
-            -DCMAKE_TOOLCHAIN_FILE="$NDK_DIR/build/cmake/android.toolchain.cmake" \
-            -DANDROID_ABI=arm64-v8a \
-            -DANDROID_PLATFORM=android-24 \
-            -DBUILD_SHARED_LIBS=OFF \
-            -DBUILD_TESTING=OFF
-          cmake --build /tmp/libyaml_build -j4
-          ls -lh /tmp/libyaml_build/libyaml.a
-
-          # ۲) دریافت سورس hev-socks5-tunnel به همراه ساب‌ماژول‌ها
           rm -rf /tmp/hev
           git clone --recursive --depth 1 https://github.com/heiher/hev-socks5-tunnel.git /tmp/hev
 
-          # ۳) پیدا کردن لیست OBJS از Makefile و اضافه کردن hev_jni.o
-          ORIG_OBJS=$(make -C /tmp/hev -pn 2>/dev/null | grep '^OBJS :=' | head -n 1 | cut -d= -f2- | xargs)
-          echo "ORIG_OBJS=$ORIG_OBJS"
-          if [ -z "$ORIG_OBJS" ]; then
-            ORIG_OBJS=$(make -C /tmp/hev -pn 2>/dev/null | grep '^OBJS =' | head -n 1 | cut -d= -f2- | xargs)
-          fi
+          SRC_HEV=$(find /tmp/hev/src -name '*.c' | tr '\n' ' ')
+          SRC_TASK=$(find /tmp/hev/third-party/hev-task-system/src -name '*.c' | tr '\n' ' ')
+          SRC_YAML=$(find /tmp/hev/third-party/yaml/src -name '*.c' | tr '\n' ' ')
 
-          cp /public/MyVpn/app/src/main/jni/hev_jni.c /tmp/hev/src/hev_jni.c
-          "$CC" -c -fPIC -O2 -I/tmp/hev/src /tmp/hev/src/hev_jni.c -o /tmp/hev/src/hev_jni.o
+          echo "Compiling hev + task-system + yaml + jni..."
+          "$CC" -shared -fPIC -O2 \
+            -DANDROID -D__ANDROID__ \
+            -I/tmp/hev/src \
+            -I/tmp/hev/third-party/hev-task-system/src \
+            -I/tmp/hev/third-party/yaml/include \
+            -I/tmp/hev/third-party/yaml/src \
+            $SRC_HEV $SRC_TASK $SRC_YAML app/src/main/jni/hev_jni.c \
+            -o app/src/main/jniLibs/arm64-v8a/libhev.so \
+            -llog
 
-          mkdir -p /public/MyVpn/app/src/main/jniLibs/arm64-v8a
-          rm -f /public/MyVpn/app/src/main/jniLibs/arm64-v8a/libhev.so
-
-          make -C /tmp/hev -j4 \
-            CROSS_COMPILE=aarch64-linux-android24- \
-            CC="$CC" \
-            AR="$AR" \
-            RANLIB="$RANLIB" \
-            STRIP="$STRIP" \
-            CFLAGS="-fPIC -O2 -I/tmp/libyaml/include -I/tmp/hev/src" \
-            LDFLAGS="-shared -L/tmp/libyaml_build" \
-            BIN="/public/MyVpn/app/src/main/jniLibs/arm64-v8a/libhev.so" \
-            OBJS="$ORIG_OBJS src/hev_jni.o"
-
-          ls -lh /public/MyVpn/app/src/main/jniLibs/arm64-v8a/libhev.so
-          head -c 4 /public/MyVpn/app/src/main/jniLibs/arm64-v8a/libhev.so | od -An -tx1
+          ls -lh app/src/main/jniLibs/arm64-v8a/libhev.so
+          head -c 4 app/src/main/jniLibs/arm64-v8a/libhev.so | od -An -tx1
 
       - name: Build Release APK
         env:

@@ -114,6 +114,17 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread { appendLog(line) }
         }
 
+        VpnState.onStatusChanged = { connected, text ->
+            runOnUiThread {
+                vpnStatusText.text = "VPN کل گوشی: $text"
+                if (connected) {
+                    updateStatus("وضعیت: VPN متصل است ✅", true)
+                } else if (text == "خاموش" || text.startsWith("خطا")) {
+                    updateStatus("وضعیت: خاموش", false)
+                }
+            }
+        }
+
         pasteButton.setOnClickListener {
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             val clip = cm.primaryClip
@@ -461,5 +472,6 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         super.onDestroy()
         VpnState.onLog = null
+        VpnState.onStatusChanged = null
     }
 }

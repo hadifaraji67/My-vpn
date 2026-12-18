@@ -2,7 +2,8 @@
 #include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
-#include "hev-main.h"
+
+extern int hev_socks5_tunnel_main(const char *config_path, int tun_fd);
 
 struct tunnel_ctx {
     char *config_path;

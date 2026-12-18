@@ -20,6 +20,7 @@ object VpnState {
     var statusText: String = "خاموش"
 
     var onLog: ((String) -> Unit)? = null
+    var onStatusChanged: ((Boolean, String) -> Unit)? = null
 }
 
 class MyVpnService : VpnService() {
@@ -39,6 +40,12 @@ class MyVpnService : VpnService() {
 
     private fun log(msg: String) {
         VpnState.onLog?.invoke(msg)
+    }
+
+    private fun notifyStatus(connected: Boolean, text: String) {
+        VpnState.connected = connected
+        VpnState.statusText = text
+        VpnState.onStatusChanged?.invoke(connected, text)
     }
 
     private fun startForegroundNotification() {
@@ -81,13 +88,13 @@ class MyVpnService : VpnService() {
 
     private fun startVpn() {
         startForegroundNotification()
-        VpnState.statusText = "در حال اتصال..."
+        notifyStatus(false, "در حال اتصال...")
         log("[VPN] Starting VPN service...")
 
         try {
             val cfgFile = File(filesDir, "xray_config.json")
             if (!cfgFile.exists()) {
-                VpnState.statusText = "خطا: کانفیگ Xray پیدا نشد"
+                notifyStatus(false, "خطا: کانفیگ Xray پیدا نشد")
                 log("[VPN] xray_config.json missing")
                 stopVpn()
                 return
@@ -133,7 +140,7 @@ class MyVpnService : VpnService() {
 
             val pfd = builder.establish()
             if (pfd == null) {
-                VpnState.statusText = "خطا در ساخت TUN (مجوز VPN داده نشده؟)"
+                notifyStatus(false, "خطا در ساخت TUN (مجوز VPN داده نشده؟)")
                 log("[VPN] establish() returned null")
                 stopVpn()
                 return
@@ -164,17 +171,15 @@ class MyVpnService : VpnService() {
             log("[VPN] HevBridge.startTunnel returned $ret")
 
             if (ret != 0) {
-                VpnState.statusText = "خطا در راه‌اندازی hev-socks5-tunnel (کد $ret)"
+                notifyStatus(false, "خطا در راه‌اندازی hev-socks5-tunnel (کد $ret)")
                 stopVpn()
                 return
             }
 
-            VpnState.connected = true
-            VpnState.statusText = "VPN متصل است ✅"
+            notifyStatus(true, "متصل ✅")
             log("[VPN] Tunnel started successfully")
         } catch (e: Exception) {
-            VpnState.connected = false
-            VpnState.statusText = "خطا: ${e.message}"
+            notifyStatus(false, "خطا: ${e.message}")
             log("[VPN] Exception: ${e.message}")
             stopVpn()
         }
@@ -188,8 +193,7 @@ class MyVpnService : VpnService() {
         }
         tunPfd = null
         XrayManager.stop()
-        VpnState.connected = false
-        VpnState.statusText = "خاموش"
+        notifyStatus(false, "خاموش")
         stopForeground(true)
         stopSelf()
     }

@@ -125,7 +125,6 @@ object ConfigBuilder {
             if (security == "reality") {
                 put("realitySettings", JSONObject().apply {
                     put("serverName", sni)
-                    // استفاده از fingerprint به صورت chrome
                     put("fingerprint", fp.ifEmpty { "chrome" })
                     put("publicKey", pbk)
                     put("shortId", sid)
@@ -157,19 +156,14 @@ object ConfigBuilder {
                     put("host", host.ifEmpty { sni })
                 })
             }
+            put("sockopt", JSONObject().apply {
+                put("domainStrategy", "UseIPv4")
+            })
             if (fragmentEnabled) {
-                put("sockopt", JSONObject().apply {
-                    put("domainStrategy", "UseIPv4")
-                })
-                // Fragment با packets=1-1 برای سازگاری با Reality
                 put("fragment", JSONObject().apply {
                     put("packets", "1-1")
                     put("length", "100-200")
                     put("interval", "1-1")
-                })
-            } else {
-                put("sockopt", JSONObject().apply {
-                    put("domainStrategy", "UseIPv4")
                 })
             }
         }
@@ -425,20 +419,36 @@ object ConfigBuilder {
             put("protocol", "blackhole")
         }
 
+        val dnsOutbound = JSONObject().apply {
+            put("tag", "dns-out")
+            put("protocol", "dns")
+            put("settings", JSONObject().apply { put("network", "tcp") })
+        }
+
         root.put("outbounds", JSONArray().apply {
             put(proxyOutbound)
             put(directOutbound)
             put(blockOutbound)
+            put(dnsOutbound)
         })
 
         root.put("routing", JSONObject().apply {
             put("domainStrategy", "IPIfNonMatch")
             put("rules", JSONArray().apply {
+                // DNS queries -> dns-out برای جلوگیری از DNS Poisoning
+                put(JSONObject().apply {
+                    put("type", "field")
+                    put("inboundTag", JSONArray().apply { put("socks-in") })
+                    put("port", "53")
+                    put("outboundTag", "dns-out")
+                })
+                // دامنه‌های .ir مستقیم
                 put(JSONObject().apply {
                     put("type", "field")
                     put("domain", JSONArray().apply { put("domain:.ir") })
                     put("outboundTag", "direct")
                 })
+                // IPهای خصوصی مستقیم
                 put(JSONObject().apply {
                     put("type", "field")
                     put("ip", JSONArray().apply {
