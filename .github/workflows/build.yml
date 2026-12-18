@@ -71,6 +71,8 @@ jobs:
           curl -L -o /tmp/xray.zip "$XRAY_URL"
           unzip -oq /tmp/xray.zip -d /tmp/xray_out
           cp /tmp/xray_out/xray app/src/main/jniLibs/arm64-v8a/libxray.so
+          mkdir -p app/src/main/assets
+          cp /tmp/xray_out/geoip.dat app/src/main/assets/geoip.dat
           chmod +x app/src/main/jniLibs/arm64-v8a/libxray.so
           ls -lh app/src/main/jniLibs/arm64-v8a/libxray.so
 

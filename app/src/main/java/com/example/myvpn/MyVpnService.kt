@@ -124,7 +124,7 @@ class MyVpnService : VpnService() {
             }
 
             var portReady = false
-            for (i in 0 until 20) {
+            for (i in 0 until 80) {
                 try {
                     Socket().use { s -> s.connect(InetSocketAddress("127.0.0.1", 10808), 150) }
                     portReady = true
@@ -134,6 +134,12 @@ class MyVpnService : VpnService() {
                 }
             }
             log("[VPN] Xray port 10808 ready=$portReady")
+            if (!portReady) {
+                notifyStatus(false, "خطا: هسته Xray اجرا نشد (لاگ را کپی کنید)")
+                log("[VPN] Xray is not listening on 10808, aborting")
+                stopVpn()
+                return
+            }
 
             tunPfd?.let { runCatching { it.close() } ; tunPfd = null }
 
@@ -204,6 +210,14 @@ class MyVpnService : VpnService() {
             notifyStatus(true, "متصل ✅")
             log("[VPN] Tunnel started successfully")
             startWatchdog()
+            Thread {
+                try { Thread.sleep(3000) } catch (_: InterruptedException) {}
+                val ok = healthCheck()
+                log("[VPN] Post-connect internet test ok=$ok")
+                if (!ok && VpnState.connected) {
+                    notifyStatus(true, "متصل ⚠️ ولی اینترنت عبور نمی‌کند (لاگ را کپی کنید)")
+                }
+            }.apply { isDaemon = true; start() }
         } catch (t: Throwable) {
             notifyStatus(false, "خطا: ${t.javaClass.simpleName}: ${t.message}")
             log("[VPN] Throwable: ${t.javaClass.simpleName}: ${t.message}")

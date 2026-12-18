@@ -560,7 +560,7 @@ object ConfigBuilder {
                 put(JSONObject().apply {
                     put("type", "field")
                     put("domain", JSONArray().apply {
-                        put("domain:.ir")
+                        put("domain:ir")
                     })
                     put("outboundTag", "direct")
                 })
