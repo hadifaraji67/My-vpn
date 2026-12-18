@@ -1,5 +1,6 @@
 package com.example.myvpn
 
+import android.content.Context
 import android.net.Uri
 import android.util.Base64
 import org.json.JSONArray
@@ -20,8 +21,13 @@ object ConfigBuilder {
     private var lastInputHash = 0
     private var currentIndex = 0
 
-    fun parse(input: String, fragmentEnabled: Boolean = true, rotate: Boolean = false): ParsedConfig {
-        val links = extractAllLinks(input)
+    fun parse(
+        context: Context?,
+        input: String,
+        fragmentProfile: String = "normal",
+        rotate: Boolean = false
+    ): ParsedConfig {
+        val links = extractAllLinksWithCache(context, input)
         if (links.isEmpty()) throw IllegalArgumentException("لینک معتبر VLESS/VMess/Trojan/SS پیدا نشد")
         val sorted = sortLinks(links)
         val hash = input.hashCode()
@@ -31,16 +37,21 @@ object ConfigBuilder {
         } else if (rotate) {
             currentIndex = (currentIndex + 1) % sorted.size
         }
-        return parseWithIndex(input, currentIndex, fragmentEnabled)
+        return parseWithIndex(context, input, currentIndex, fragmentProfile)
     }
 
-    fun parseWithIndex(input: String, index: Int, fragmentEnabled: Boolean = true): ParsedConfig {
-        val links = extractAllLinks(input)
+    fun parseWithIndex(
+        context: Context?,
+        input: String,
+        index: Int,
+        fragmentProfile: String = "normal"
+    ): ParsedConfig {
+        val links = extractAllLinksWithCache(context, input)
         if (links.isEmpty()) throw IllegalArgumentException("لینک معتبر VLESS/VMess/Trojan/SS پیدا نشد")
         val sorted = sortLinks(links)
         val actualIndex = index.coerceIn(0, sorted.size - 1)
         val chosen = sorted[actualIndex]
-        val built = buildLink(chosen, fragmentEnabled)
+        val built = buildLink(chosen, fragmentProfile)
         return ParsedConfig(
             configJson = built.json,
             address = built.address,
@@ -65,6 +76,39 @@ object ConfigBuilder {
             .map { it.trim() }
             .filter { l -> prefixes.any { l.startsWith(it) } }
             .distinct()
+    }
+
+    fun extractAllLinksWithCache(context: Context?, input: String): List<String> {
+        val trimmed = input.trim()
+        if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://")) {
+            return extractAllLinks(trimmed)
+        }
+
+        // اگر ورودی URL است، ابتدا کش را چک کن
+        if (context != null && SubscriptionCache.isFresh(context)) {
+            val cached = SubscriptionCache.loadForUrl(context, trimmed)
+            if (cached.isNotEmpty()) {
+                return cached
+            }
+        }
+
+        // تلاش برای دریافت تازه
+        try {
+            val links = extractAllLinks(trimmed)
+            if (context != null && links.isNotEmpty()) {
+                SubscriptionCache.save(context, trimmed, links)
+            }
+            return links
+        } catch (e: Throwable) {
+            // اگر آنلاین شکست خورد، از کش قدیمی استفاده کن
+            if (context != null) {
+                val cached = SubscriptionCache.loadForUrl(context, trimmed)
+                if (cached.isNotEmpty()) {
+                    return cached
+                }
+            }
+            throw e
+        }
     }
 
     fun sortLinks(links: List<String>): List<String> {
@@ -153,11 +197,11 @@ object ConfigBuilder {
 
     private data class Built(val json: String, val address: String, val port: Int, val protocol: String)
 
-    private fun buildLink(link: String, fragmentEnabled: Boolean): Built {
+    private fun buildLink(link: String, fragmentProfile: String): Built {
         return when {
-            link.startsWith("vless://") -> buildVless(link, fragmentEnabled)
-            link.startsWith("vmess://") -> buildVmess(link, fragmentEnabled)
-            link.startsWith("trojan://") -> buildTrojan(link, fragmentEnabled)
+            link.startsWith("vless://") -> buildVless(link, fragmentProfile)
+            link.startsWith("vmess://") -> buildVmess(link, fragmentProfile)
+            link.startsWith("trojan://") -> buildTrojan(link, fragmentProfile)
             link.startsWith("ss://") -> buildShadowsocks(link)
             else -> throw IllegalArgumentException("پروتکل پشتیبانی نمی‌شود")
         }
@@ -176,7 +220,7 @@ object ConfigBuilder {
         alpn: String,
         insecure: Boolean,
         serviceName: String,
-        fragmentEnabled: Boolean
+        fragmentProfile: String
     ): JSONObject {
         return JSONObject().apply {
             put("network", net)
@@ -218,17 +262,18 @@ object ConfigBuilder {
             put("sockopt", JSONObject().apply {
                 put("domainStrategy", "UseIPv4")
             })
-            if (fragmentEnabled) {
+            if (FragmentProfiles.enabled(fragmentProfile)) {
+                val p = FragmentProfiles.getById(fragmentProfile)
                 put("fragment", JSONObject().apply {
-                    put("packets", "1-1")
-                    put("length", "100-200")
-                    put("interval", "1-1")
+                    put("packets", p.packets)
+                    put("length", p.length)
+                    put("interval", p.interval)
                 })
             }
         }
     }
 
-    private fun buildVless(link: String, fragmentEnabled: Boolean): Built {
+    private fun buildVless(link: String, fragmentProfile: String): Built {
         val uri = Uri.parse(link)
         val uuid = uri.userInfo ?: throw IllegalArgumentException("UUID ندارد")
         val address = uri.host ?: throw IllegalArgumentException("آدرس سرور ندارد")
@@ -250,7 +295,7 @@ object ConfigBuilder {
         val serviceName = params["serviceName"] ?: ""
 
         val stream = buildStream(
-            net, security, sni, fp, pbk, sid, spx, path, host, alpn, insecure, serviceName, fragmentEnabled
+            net, security, sni, fp, pbk, sid, spx, path, host, alpn, insecure, serviceName, fragmentProfile
         )
 
         val user = JSONObject().apply {
@@ -263,7 +308,7 @@ object ConfigBuilder {
         return Built(json, address, port, "VLESS/$security")
     }
 
-    private fun buildVmess(link: String, fragmentEnabled: Boolean): Built {
+    private fun buildVmess(link: String, fragmentProfile: String): Built {
         val b64 = link.removePrefix("vmess://").trim()
         val jsonStr = String(Base64.decode(b64, Base64.DEFAULT))
         val obj = JSONObject(jsonStr)
@@ -290,7 +335,7 @@ object ConfigBuilder {
             "",
             false,
             "",
-            fragmentEnabled
+            fragmentProfile
         )
 
         val user = JSONObject().apply {
@@ -303,7 +348,7 @@ object ConfigBuilder {
         return Built(json, address, port, "VMess")
     }
 
-    private fun buildTrojan(link: String, fragmentEnabled: Boolean): Built {
+    private fun buildTrojan(link: String, fragmentProfile: String): Built {
         val uri = Uri.parse(link)
         val password = uri.userInfo ?: throw IllegalArgumentException("پسورد Trojan ندارد")
         val address = uri.host ?: throw IllegalArgumentException("آدرس سرور ندارد")
@@ -323,7 +368,7 @@ object ConfigBuilder {
         val insecure = params["allowInsecure"] == "1" || params["insecure"] == "1"
 
         val stream = buildStream(
-            net, security, sni, fp, pbk, sid, spx, path, host, alpn, insecure, "", fragmentEnabled
+            net, security, sni, fp, pbk, sid, spx, path, host, alpn, insecure, "", fragmentProfile
         )
 
         val settings = JSONObject().apply {
@@ -428,7 +473,6 @@ object ConfigBuilder {
         val root = JSONObject()
         root.put("log", JSONObject().apply { put("loglevel", "info") })
 
-        // DNS ساده (بدون DoH که در ایران بلاک است) + هدایت پورت 53 از طریق تونل
         root.put("dns", JSONObject().apply {
             put("servers", JSONArray().apply {
                 put("1.1.1.1")
@@ -490,12 +534,18 @@ object ConfigBuilder {
         root.put("routing", JSONObject().apply {
             put("domainStrategy", "IPIfNonMatch")
             put("rules", JSONArray().apply {
-                // ترافیک DNS از طریق تونل (جلوگیری از DNS Poisoning ایران)
+                // DNS از طریق تونل
                 put(JSONObject().apply {
                     put("type", "field")
                     put("inboundTag", JSONArray().apply { put("socks-in") })
                     put("port", "53")
                     put("outboundTag", "proxy")
+                })
+                // جلوگیری از نشت IPv6 (بلاک کامل)
+                put(JSONObject().apply {
+                    put("type", "field")
+                    put("ip", JSONArray().apply { put("::/0") })
+                    put("outboundTag", "block")
                 })
                 // IPهای داخلی و خصوصی مستقیم
                 put(JSONObject().apply {
