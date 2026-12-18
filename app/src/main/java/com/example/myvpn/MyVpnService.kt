@@ -15,10 +15,8 @@ import java.io.File
 object VpnState {
     @Volatile
     var connected: Boolean = false
-
     @Volatile
     var statusText: String = "خاموش"
-
     var onLog: ((String) -> Unit)? = null
     var onStatusChanged: ((Boolean, String) -> Unit)? = null
 }
@@ -67,22 +65,15 @@ class MyVpnService : VpnService() {
             val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             if (nm.getNotificationChannel(channelId) == null) {
                 val ch = NotificationChannel(
-                    channelId,
-                    "MyVPN",
-                    NotificationManager.IMPORTANCE_LOW
+                    channelId, "MyVPN", NotificationManager.IMPORTANCE_LOW
                 )
                 nm.createNotificationChannel(ch)
             }
         }
 
-        val stopIntent = Intent(this, MyVpnService::class.java).apply {
-            action = ACTION_STOP
-        }
+        val stopIntent = Intent(this, MyVpnService::class.java).apply { action = ACTION_STOP }
         val pi = PendingIntent.getService(
-            this,
-            1,
-            stopIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            this, 1, stopIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
         val notification = NotificationCompat.Builder(this, channelId)
@@ -93,22 +84,20 @@ class MyVpnService : VpnService() {
             .addAction(0, "قطع VPN", pi)
             .build()
 
-        if (Build.VERSION.SDK_INT >= 34) {
-            startForeground(notifId, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-        } else {
-            startForeground(notifId, notification)
+        try {
+            if (Build.VERSION.SDK_INT >= 34) {
+                startForeground(notifId, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            } else {
+                startForeground(notifId, notification)
+            }
+        } catch (t: Throwable) {
+            log("[VPN] startForeground threw: ${t.javaClass.simpleName}: ${t.message}")
         }
     }
 
     private fun startVpn() {
         notifyStatus(false, "در حال اتصال...")
-
-        try {
-            startForegroundNotification()
-        } catch (t: Throwable) {
-            log("[VPN] startForegroundNotification throwable: ${t.javaClass.simpleName}: ${t.message}")
-        }
-
+        startForegroundNotification()
         log("[VPN] Starting VPN service...")
 
         try {
@@ -123,24 +112,16 @@ class MyVpnService : VpnService() {
 
             if (!XrayManager.isRunning) {
                 XrayManager.start(
-                    context = this,
-                    configJson = configJson,
-                    onResult = { ok, msg ->
-                        log("[VPN] Xray start -> ok=$ok msg=$msg")
-                    },
-                    onLog = { line ->
-                        log(line)
-                    }
+                    context = this, configJson = configJson,
+                    onResult = { ok, msg -> log("[VPN] Xray start -> ok=$ok msg=$msg") },
+                    onLog = { line -> log(line) }
                 )
             }
 
             Thread.sleep(1200)
             log("[VPN] Creating TUN...")
 
-            tunPfd?.let {
-                runCatching { it.close() }
-                tunPfd = null
-            }
+            tunPfd?.let { runCatching { it.close() } ; tunPfd = null }
 
             val builder = Builder()
                 .setSession("MyVPN")
@@ -212,10 +193,7 @@ class MyVpnService : VpnService() {
 
     private fun stopVpn() {
         log("[VPN] Stopping VPN...")
-        try {
-            tunPfd?.close()
-        } catch (_: Throwable) {
-        }
+        try { tunPfd?.close() } catch (_: Throwable) {}
         tunPfd = null
         XrayManager.stop()
         notifyStatus(false, "خاموش")
@@ -225,10 +203,7 @@ class MyVpnService : VpnService() {
 
     override fun onDestroy() {
         super.onDestroy()
-        try {
-            tunPfd?.close()
-        } catch (_: Throwable) {
-        }
+        try { tunPfd?.close() } catch (_: Throwable) {}
         tunPfd = null
         VpnState.connected = false
     }
