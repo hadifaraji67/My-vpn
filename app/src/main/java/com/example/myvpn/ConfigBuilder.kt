@@ -273,6 +273,27 @@ object ConfigBuilder {
         }
     }
 
+    private fun isPublicIpLiteral(host: String): Boolean {
+        val isIpv4Literal = host.matches(Regex("^[0-9]{1,3}(\\.[0-9]{1,3}){3}$"))
+        val isIpv6Literal = host.contains(":") && host.matches(Regex("^[0-9a-fA-F:]+$"))
+        if (!isIpv4Literal && !isIpv6Literal) return false
+        return try {
+            val ip = java.net.InetAddress.getByName(host)
+            if (ip !is java.net.Inet4Address && ip !is java.net.Inet6Address) return false
+            if (ip.isAnyLocalAddress || ip.isLoopbackAddress || ip.isLinkLocalAddress || ip.isSiteLocalAddress) return false
+            if (ip is java.net.Inet6Address) {
+                val first = ip.address[0].toInt() and 0xff
+                return (first and 0xfe) != 0xfc // fc00::/7 is unique-local
+            }
+            val b = ip.address.map { it.toInt() and 0xff }
+            !(b[0] == 10 || b[0] == 127 || (b[0] == 172 && b[1] in 16..31) ||
+                (b[0] == 192 && b[1] == 168) || (b[0] == 169 && b[1] == 254) ||
+                (b[0] == 100 && b[1] in 64..127) || b[0] == 0)
+        } catch (_: Throwable) {
+            false // Domain names are allowed; this check is only for literal IP addresses.
+        }
+    }
+
     private fun buildVless(link: String, fragmentProfile: String): Built {
         val uri = Uri.parse(link)
         val uuid = uri.userInfo ?: throw IllegalArgumentException("UUID ندارد")
@@ -280,8 +301,20 @@ object ConfigBuilder {
         val port = if (uri.port > 0) uri.port else 443
         val params = uri.queryParameterNames.associateWith { uri.getQueryParameter(it) ?: "" }
 
-        val security = params["security"] ?: "none"
+        val security = (params["security"] ?: "none").lowercase()
         val flow = params["flow"] ?: ""
+        require(port in 1..65535) { "پورت VLESS نامعتبر است" }
+        require(uuid.matches(Regex("(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"))) {
+            "UUID نود VLESS نامعتبر است"
+        }
+        require(security in setOf("none", "tls", "reality")) { "نوع امنیت VLESS پشتیبانی نمی‌شود: $security" }
+        if (security == "none" && isPublicIpLiteral(address)) {
+            throw IllegalArgumentException("VLESS بدون TLS/Reality روی IP عمومی مجاز نیست؛ کانفیگ سرور را بررسی کنید")
+        }
+        if (security == "reality") {
+            require(params["pbk"].orEmpty().isNotBlank()) { "کلید عمومی Reality (pbk) وجود ندارد" }
+            require(params["fp"].orEmpty().ifBlank { "chrome" }.isNotBlank()) { "Fingerprint مربوط به Reality نامعتبر است" }
+        }
         val sni = params["sni"] ?: params["host"] ?: address
         val fp = params["fp"] ?: "chrome"
         val pbk = params["pbk"] ?: ""

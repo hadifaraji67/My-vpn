@@ -386,10 +386,8 @@ class MainActivity : AppCompatActivity() {
         }
 
         btnStop.setOnClickListener {
-            XrayManager.stop()
-            stopConnectionTimer()
-            setMainDisconnectedUi()
-            appendLog("[UI] هسته خاموش شد")
+            stopVpnNow()
+            appendLog("[UI] درخواست توقف کامل VPN ارسال شد")
         }
 
         checkUpdateButton.setOnClickListener { autoCheckAndDownload(manual = true) }
@@ -468,11 +466,11 @@ class MainActivity : AppCompatActivity() {
                 lastPingResults = results
 
                 runOnUiThread {
-                    pingAllResultsText.text = "روی هر نود بزنید تا مستقیم به آن وصل شوید:"
+                    pingAllResultsText.text = "این تست فقط باز بودن پورت TCP را می‌سنجد؛ سلامت پروکسی پس از اتصال بررسی می‌شود:"
                     pingAllResultsContainer.removeAllViews()
 
                     val aliveCount = results.count { it.success }
-                    chipPingText.text = "Ping: ${results.firstOrNull { it.success }?.pingMs ?: "-"} ms • $aliveCount/${results.size} زنده"
+                    chipPingText.text = "TCP: ${results.firstOrNull { it.success }?.pingMs ?: "-"} ms • پورت باز $aliveCount/${results.size}"
                     chipPingText.setTextColor(
                         if (aliveCount > 0) c(R.color.ok_text) else c(R.color.err_text)
                     )
@@ -510,7 +508,7 @@ class MainActivity : AppCompatActivity() {
                             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                         }
                         val latency = TextView(this@MainActivity).apply {
-                            text = if (r.success) "${r.pingMs} ms" else "timeout"
+                            text = if (r.success) "TCP ${r.pingMs} ms" else "پورت بسته/خطا"
                             textSize = 13f
                             setTypeface(typeface, Typeface.BOLD)
                             setTextColor(if (r.success) c(R.color.ok_text) else c(R.color.err_text))
@@ -520,7 +518,7 @@ class MainActivity : AppCompatActivity() {
                     }
 
                     connectFastestButton.isEnabled = aliveCount > 0
-                    appendLog("[PingAll] Done: ${results.size} nodes, $aliveCount alive")
+                    appendLog("[PingAll] Done: ${results.size} nodes, $aliveCount TCP ports reachable (proxy not verified)")
                 }
             } catch (e: Throwable) {
                 runOnUiThread {
@@ -532,6 +530,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun connectToNodeIndex(raw: String, index: Int) {
+        VpnState.lastManualNodeSelectionAtMs = android.os.SystemClock.elapsedRealtime()
         detailOverlay.visibility = View.GONE
         if (VpnState.connected || XrayManager.isRunning) {
             stopVpnNow()
@@ -626,7 +625,6 @@ class MainActivity : AppCompatActivity() {
     private fun stopVpnNow() {
         val stopIntent = Intent(this, MyVpnService::class.java).apply { action = MyVpnService.ACTION_STOP }
         startService(stopIntent)
-        XrayManager.stop()
         stopConnectionTimer()
         setMainDisconnectedUi()
         appendLog("[VPN] درخواست قطع VPN ارسال شد")
@@ -735,6 +733,7 @@ class MainActivity : AppCompatActivity() {
 
                 VpnState.currentInput = raw
                 VpnState.currentNodeIndex = parsed.nodeIndex - 1
+                VpnState.lastManualNodeSelectionAtMs = android.os.SystemClock.elapsedRealtime()
                 VpnState.currentFragmentProfile = getCurrentProfileId()
                 VpnState.totalNodes = parsed.totalNodes
                 VpnState.currentNodeInfo = "${parsed.protocol} • ${parsed.address}:${parsed.port}"
@@ -916,7 +915,7 @@ class MainActivity : AppCompatActivity() {
             openDetailPage(pageSubscription, "اشتراک و انتخاب نود")
             return
         }
-        if (XrayManager.isRunning) XrayManager.stop()
+        if (VpnState.connected || XrayManager.isRunning) stopVpnNow()
 
         statusBadge.text = "در حال اتصال"
         disconnectHintText.text = "در حال اتصال هسته..."
@@ -931,6 +930,7 @@ class MainActivity : AppCompatActivity() {
 
                 VpnState.currentInput = raw
                 VpnState.currentNodeIndex = parsed.nodeIndex - 1
+                VpnState.lastManualNodeSelectionAtMs = android.os.SystemClock.elapsedRealtime()
                 VpnState.currentFragmentProfile = getCurrentProfileId()
                 VpnState.totalNodes = parsed.totalNodes
                 VpnState.currentNodeInfo = "${parsed.protocol} • ${parsed.address}:${parsed.port}"

@@ -3,6 +3,8 @@ package com.example.myvpn
 import java.io.DataInputStream
 import java.net.InetSocketAddress
 import java.net.Socket
+import javax.net.ssl.SSLSocket
+import javax.net.ssl.SSLSocketFactory
 
 object ProxyTester {
 
@@ -10,7 +12,7 @@ object ProxyTester {
         socksHost: String = "127.0.0.1",
         socksPort: Int = 10808,
         targetHost: String = "api.ipify.org",
-        targetPort: Int = 80,
+        targetPort: Int = 443,
         timeoutMs: Int = 8000
     ): String {
         Socket().use { socket ->
@@ -79,24 +81,32 @@ object ProxyTester {
             }
             input.readUnsignedShort()
 
-            // 4) HTTP GET
-            val httpReq = "GET / HTTP/1.1\r\n" +
-                "Host: $targetHost\r\n" +
-                "User-Agent: MyVPN/1.0\r\n" +
-                "Connection: close\r\n\r\n"
-            out.write(httpReq.toByteArray(Charsets.US_ASCII))
-            out.flush()
-
-            val respBytes = socket.getInputStream().readBytes()
-            val resp = String(respBytes, Charsets.UTF_8)
-            if (resp.isEmpty()) {
-                throw IllegalStateException("Empty reply from destination")
+            // 4) Verify a real HTTPS request through the proxy, not just a TCP port.
+            val tlsSocket = (SSLSocketFactory.getDefault() as SSLSocketFactory)
+                .createSocket(socket, targetHost, targetPort, true) as SSLSocket
+            tlsSocket.use { tls ->
+                tls.soTimeout = timeoutMs
+                tls.startHandshake()
+                val httpReq = "GET / HTTP/1.1\r\n" +
+                    "Host: $targetHost\r\n" +
+                    "User-Agent: MyVPN/1.1\r\n" +
+                    "Accept: text/plain\r\n" +
+                    "Connection: close\r\n\r\n"
+                tls.outputStream.write(httpReq.toByteArray(Charsets.US_ASCII))
+                tls.outputStream.flush()
+                val response = tls.inputStream.bufferedReader(Charsets.UTF_8).readText()
+                val headerEnd = response.indexOf("\r\n\r\n")
+                if (headerEnd < 0) throw IllegalStateException("Malformed HTTPS response")
+                val statusLine = response.substringBefore("\r\n")
+                if (!statusLine.contains(" 200 ")) {
+                    throw IllegalStateException("HTTPS health endpoint returned: $statusLine")
+                }
+                val body = response.substring(headerEnd + 4).trim()
+                if (!body.matches(Regex("^[0-9a-fA-F:.]{3,64}$"))) {
+                    throw IllegalStateException("Unexpected HTTPS health response")
+                }
+                return body
             }
-            val body = resp.substringAfter("\r\n\r\n", "").trim()
-            if (body.isEmpty()) {
-                throw IllegalStateException("Empty HTTP body: ${resp.take(120)}")
-            }
-            return body
         }
     }
 }

@@ -16,6 +16,7 @@ import java.io.File
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.util.concurrent.Executors
 import org.json.JSONObject
 
 object VpnState {
@@ -26,6 +27,7 @@ object VpnState {
     @Volatile var currentNodeIndex: Int = 0
     @Volatile var currentFragmentProfile: String = "normal"
     @Volatile var totalNodes: Int = 1
+    @Volatile var lastManualNodeSelectionAtMs: Long = 0L
 
     var onLog: ((String) -> Unit)? = null
     var onStatusChanged: ((Boolean, String) -> Unit)? = null
@@ -40,6 +42,9 @@ class MyVpnService : VpnService() {
     private var watchdogThread: Thread? = null
     @Volatile private var watchdogRunning = false
     private val failoverLock = Any()
+    private val lifecycleExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "MyVPN-Lifecycle").apply { isDaemon = true }
+    }
     @Volatile private var isFailoverInProgress = false
 
     private var netCallback: ConnectivityManager.NetworkCallback? = null
@@ -51,18 +56,24 @@ class MyVpnService : VpnService() {
         when (intent?.action) {
             ACTION_START -> {
                 startForegroundNotification()
-                Thread {
+                lifecycleExecutor.execute {
                     try {
-                        startVpnInternal()
+                        synchronized(failoverLock) {
+                            if (VpnState.connected) {
+                                log("[VPN] Duplicate start ignored: VPN is already connected")
+                            } else {
+                                startVpnInternal()
+                            }
+                        }
                     } catch (t: Throwable) {
                         log("[VPN] Fatal startVpn: ${t.javaClass.simpleName}: ${t.message}")
                         notifyStatus(false, "خطا: ${t.javaClass.simpleName}: ${t.message}")
                         stopVpn()
                     }
-                }.start()
+                }
             }
-            ACTION_STOP -> stopVpn()
-            else -> stopVpn()
+            ACTION_STOP -> lifecycleExecutor.execute { stopVpn() }
+            else -> lifecycleExecutor.execute { stopVpn() }
         }
         return START_STICKY
     }
@@ -384,7 +395,7 @@ class MyVpnService : VpnService() {
 
     private fun healthCheck(): Boolean {
         return try {
-            ProxyTester.testThroughSocks(targetHost = "api.ipify.org", targetPort = 80, timeoutMs = 4000).isNotEmpty()
+            ProxyTester.testThroughSocks(targetHost = "api.ipify.org", targetPort = 443, timeoutMs = 6000).isNotEmpty()
         } catch (_: Throwable) {
             false
         }
@@ -395,6 +406,15 @@ class MyVpnService : VpnService() {
             if (isFailoverInProgress) return
             isFailoverInProgress = true
             try {
+                val manualAgeMs = android.os.SystemClock.elapsedRealtime() - VpnState.lastManualNodeSelectionAtMs
+                if (manualAgeMs in 0 until 15000) {
+                    log("[Watchdog] Failover postponed: manual node selection is recent (${manualAgeMs}ms)")
+                    return
+                }
+                if (!VpnState.connected) {
+                    log("[Watchdog] Failover skipped: VPN is not connected")
+                    return
+                }
                 val autoFailover = getSharedPreferences("myvpn_ui_prefs", MODE_PRIVATE)
                     .getBoolean("auto_failover", true)
                 if (!autoFailover) {
@@ -445,13 +465,15 @@ class MyVpnService : VpnService() {
                             log("[Watchdog] Node $currentIndex not healthy, trying next")
                         }
                     } catch (e: Throwable) {
-                        log("[Watchdog] Attempt $attempt error: ${e.message}")
+                        log("[Watchdog] Attempt $attempt error: ${e.javaClass.name}: ${e.message}")
+                        log(e.stackTraceToString())
                     }
                 }
 
                 notifyStatus(false, "اتصال قطع شد - هیچ نودی جواب نداد (Kill Switch فعال)")
             } catch (t: Throwable) {
-                log("[Watchdog] Failover fatal: ${t.message}")
+                log("[Watchdog] Failover fatal: ${t.javaClass.name}: ${t.message}")
+                log(t.stackTraceToString())
             } finally {
                 isFailoverInProgress = false
             }
@@ -566,18 +588,21 @@ class MyVpnService : VpnService() {
     }
 
     private fun stopVpn() {
-        log("[VPN] Stopping VPN...")
-        unregisterNetworkCallback()
-        stopWatchdog()
-        try { tunPfd?.close() } catch (_: Throwable) {}
-        tunPfd = null
-        XrayManager.stop()
-        notifyStatus(false, "خاموش")
-        try { stopForeground(true) } catch (_: Throwable) {}
-        stopSelf()
+        synchronized(failoverLock) {
+            log("[VPN] Stopping VPN...")
+            unregisterNetworkCallback()
+            stopWatchdog()
+            try { tunPfd?.close() } catch (_: Throwable) {}
+            tunPfd = null
+            XrayManager.stop()
+            notifyStatus(false, "خاموش")
+            try { stopForeground(true) } catch (_: Throwable) {}
+            stopSelf()
+        }
     }
 
     override fun onDestroy() {
+        lifecycleExecutor.shutdownNow()
         super.onDestroy()
         unregisterNetworkCallback()
         stopWatchdog()

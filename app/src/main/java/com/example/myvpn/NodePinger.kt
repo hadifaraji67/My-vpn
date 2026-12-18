@@ -14,8 +14,12 @@ object NodePinger {
         val port: Int,
         val protocol: String,
         val pingMs: Long?,
-        val success: Boolean
-    )
+        // success means TCP port reachable only; it does NOT prove proxy handshake or internet access.
+        val success: Boolean,
+        val state: State
+    ) {
+        enum class State { INVALID_CONFIG, PORT_CLOSED, TCP_PORT_OPEN }
+    }
 
     fun pingAll(sortedLinks: List<String>, timeoutMs: Int = 3000): List<Result> {
         if (sortedLinks.isEmpty()) return emptyList()
@@ -31,7 +35,7 @@ object NodePinger {
                     val ap = ConfigBuilder.extractAddressPort(link)
                     if (ap == null) {
                         synchronized(results) {
-                            results.add(Result(idx, "?", 0, proto, null, false))
+                            results.add(Result(idx, "?", 0, proto, null, false, Result.State.INVALID_CONFIG))
                         }
                     } else {
                         val start = System.currentTimeMillis()
@@ -41,11 +45,11 @@ object NodePinger {
                             }
                             val ms = System.currentTimeMillis() - start
                             synchronized(results) {
-                                results.add(Result(idx, ap.first, ap.second, proto, ms, true))
+                                results.add(Result(idx, ap.first, ap.second, proto, ms, true, Result.State.TCP_PORT_OPEN))
                             }
                         } catch (e: Throwable) {
                             synchronized(results) {
-                                results.add(Result(idx, ap.first, ap.second, proto, null, false))
+                                results.add(Result(idx, ap.first, ap.second, proto, null, false, Result.State.PORT_CLOSED))
                             }
                         }
                     }
