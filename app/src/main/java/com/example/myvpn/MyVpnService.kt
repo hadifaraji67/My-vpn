@@ -21,6 +21,21 @@ object VpnState {
     @Volatile
     var statusText: String = "خاموش"
 
+    @Volatile
+    var currentNodeInfo: String = "اتصال هوشمند"
+
+    @Volatile
+    var currentInput: String? = null
+
+    @Volatile
+    var currentNodeIndex: Int = 0
+
+    @Volatile
+    var currentFragmentEnabled: Boolean = true
+
+    @Volatile
+    var totalNodes: Int = 1
+
     var onLog: ((String) -> Unit)? = null
     var onStatusChanged: ((Boolean, String) -> Unit)? = null
 }
@@ -31,10 +46,16 @@ class MyVpnService : VpnService() {
     private val channelId = "myvpn_channel"
     private val notifId = 1001
 
+    private var watchdogThread: Thread? = null
+    @Volatile
+    private var watchdogRunning = false
+    private val failoverLock = Any()
+    @Volatile
+    private var isFailoverInProgress = false
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_START -> {
-                // مهم: startForeground باید بلافاصله روی رشته اصلی صدا زده شود
                 startForegroundNotification()
                 Thread {
                     try {
@@ -217,6 +238,7 @@ class MyVpnService : VpnService() {
 
             notifyStatus(true, "متصل ✅")
             log("[VPN] Tunnel started successfully")
+            startWatchdog()
         } catch (t: Throwable) {
             notifyStatus(false, "خطا: ${t.javaClass.simpleName}: ${t.message}")
             log("[VPN] Throwable: ${t.javaClass.simpleName}: ${t.message}")
@@ -224,8 +246,137 @@ class MyVpnService : VpnService() {
         }
     }
 
+    private fun startWatchdog() {
+        stopWatchdog()
+        watchdogRunning = true
+        watchdogThread = Thread {
+            var consecutiveFails = 0
+            while (watchdogRunning) {
+                try {
+                    Thread.sleep(10000)
+                } catch (e: InterruptedException) {
+                    break
+                }
+                if (!watchdogRunning || !VpnState.connected) break
+
+                val healthy = healthCheck()
+                if (healthy) {
+                    if (consecutiveFails > 0) {
+                        log("[Watchdog] Connection healthy again")
+                    }
+                    consecutiveFails = 0
+                } else {
+                    consecutiveFails++
+                    log("[Watchdog] Health check failed ($consecutiveFails)")
+                    if (consecutiveFails >= 2) {
+                        consecutiveFails = 0
+                        attemptFailover()
+                    }
+                }
+            }
+        }.apply { isDaemon = true; start() }
+    }
+
+    private fun stopWatchdog() {
+        watchdogRunning = false
+        watchdogThread?.interrupt()
+        watchdogThread = null
+    }
+
+    private fun healthCheck(): Boolean {
+        return try {
+            val result = ProxyTester.testThroughSocks(
+                targetHost = "api.ipify.org",
+                targetPort = 80,
+                timeoutMs = 4000
+            )
+            result.isNotEmpty()
+        } catch (t: Throwable) {
+            false
+        }
+    }
+
+    private fun attemptFailover() {
+        synchronized(failoverLock) {
+            if (isFailoverInProgress) return
+            isFailoverInProgress = true
+            try {
+                val autoFailover = getSharedPreferences("myvpn_ui_prefs", MODE_PRIVATE)
+                    .getBoolean("auto_failover", true)
+                if (!autoFailover) {
+                    log("[Watchdog] Auto-failover disabled by user")
+                    return
+                }
+
+                val input = VpnState.currentInput
+                val fragmentEnabled = VpnState.currentFragmentEnabled
+                var currentIndex = VpnState.currentNodeIndex
+
+                if (input.isNullOrEmpty()) {
+                    log("[Watchdog] No input link for failover")
+                    return
+                }
+
+                val links = ConfigBuilder.extractAllLinks(input)
+                if (links.size <= 1) {
+                    log("[Watchdog] Only one node, cannot failover")
+                    notifyStatus(false, "اتصال قطع شد - نود دیگری وجود ندارد")
+                    return
+                }
+
+                val maxAttempts = minOf(5, links.size)
+                for (attempt in 1..maxAttempts) {
+                    currentIndex = (currentIndex + 1) % links.size
+                    log("[Watchdog] Failover attempt $attempt -> node index $currentIndex")
+
+                    try {
+                        val parsed = ConfigBuilder.parseWithIndex(input, currentIndex, fragmentEnabled)
+
+                        val cfgFile = File(filesDir, "xray_config.json")
+                        cfgFile.writeText(parsed.configJson)
+
+                        XrayManager.stop()
+                        Thread.sleep(800)
+
+                        XrayManager.start(
+                            context = this,
+                            configJson = parsed.configJson,
+                            onResult = { ok, msg ->
+                                log("[Watchdog] Xray start attempt $attempt: $ok $msg")
+                            },
+                            onLog = { line -> log(line) }
+                        )
+
+                        Thread.sleep(2500)
+
+                        if (healthCheck()) {
+                            VpnState.currentNodeIndex = currentIndex
+                            VpnState.currentNodeInfo = "${parsed.protocol} • ${parsed.address}:${parsed.port}"
+                            notifyStatus(true, "متصل ✅ (نود ${currentIndex + 1}/${links.size})")
+                            log("[Watchdog] Failover successful to node ${currentIndex + 1}/${links.size}")
+                            return
+                        } else {
+                            log("[Watchdog] Node $currentIndex not healthy, trying next")
+                        }
+                    } catch (e: Throwable) {
+                        log("[Watchdog] Attempt $attempt error: ${e.message}")
+                    }
+                }
+
+                log("[Watchdog] All failover attempts failed")
+                notifyStatus(false, "اتصال قطع شد - هیچ نودی جواب نداد (Kill Switch فعال)")
+                // TUN stays open = kill switch, no traffic leak
+            } catch (t: Throwable) {
+                log("[Watchdog] Failover fatal: ${t.message}")
+            } finally {
+                isFailoverInProgress = false
+            }
+        }
+    }
+
     private fun stopVpn() {
         log("[VPN] Stopping VPN...")
+        stopWatchdog()
         try {
             tunPfd?.close()
         } catch (_: Throwable) {
@@ -239,6 +390,7 @@ class MyVpnService : VpnService() {
 
     override fun onDestroy() {
         super.onDestroy()
+        stopWatchdog()
         try {
             tunPfd?.close()
         } catch (_: Throwable) {

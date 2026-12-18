@@ -62,10 +62,14 @@ class MainActivity : AppCompatActivity() {
     private lateinit var nodeDetailText: TextView
     private lateinit var testResultText: TextView
     private lateinit var pingResultText: TextView
+    private lateinit var pingAllResultsText: TextView
+    private lateinit var connectFastestButton: Button
+    private lateinit var pingAllButton: Button
     private lateinit var logText: TextView
     private lateinit var logScroll: ScrollView
     private lateinit var linkInput: EditText
     private lateinit var fragCheck: CheckBox
+    private lateinit var autoFailoverCheck: CheckBox
 
     private lateinit var versionText: TextView
     private lateinit var aboutVersionText: TextView
@@ -75,6 +79,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var checkUpdateButton: Button
 
     private val logLines = ArrayDeque<String>()
+    private var lastPingResults: List<NodePinger.Result>? = null
 
     private var downloadedApk: File? = null
     private var pendingInstall = false
@@ -154,10 +159,14 @@ class MainActivity : AppCompatActivity() {
         nodeDetailText = findViewById(R.id.nodeDetailText)
         testResultText = findViewById(R.id.testResultText)
         pingResultText = findViewById(R.id.pingResultText)
+        pingAllResultsText = findViewById(R.id.pingAllResultsText)
+        connectFastestButton = findViewById(R.id.connectFastestButton)
+        pingAllButton = findViewById(R.id.pingAllButton)
         logText = findViewById(R.id.logText)
         logScroll = findViewById(R.id.logScroll)
         linkInput = findViewById(R.id.linkInput)
         fragCheck = findViewById(R.id.fragmentCheck)
+        autoFailoverCheck = findViewById(R.id.autoFailoverCheck)
 
         versionText = findViewById(R.id.versionText)
         aboutVersionText = findViewById(R.id.aboutVersionText)
@@ -192,13 +201,13 @@ class MainActivity : AppCompatActivity() {
         aboutVersionText.text = "نسخه: $verName (کد $verCode)"
         drawerVersionText.text = "نسخه $verName"
 
-        // بازیابی لینک و تنظیمات ذخیره‌شده
         val savedLink = prefs.getString("saved_link", "")
         if (!savedLink.isNullOrEmpty()) {
             linkInput.setText(savedLink)
             appendLog("[UI] لینک ذخیره‌شده بازیابی شد")
         }
         fragCheck.isChecked = prefs.getBoolean("fragment_enabled", true)
+        autoFailoverCheck.isChecked = prefs.getBoolean("auto_failover", true)
 
         linkInput.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -212,6 +221,10 @@ class MainActivity : AppCompatActivity() {
             prefs.edit().putBoolean("fragment_enabled", isChecked).apply()
         }
 
+        autoFailoverCheck.setOnCheckedChangeListener { _, isChecked ->
+            prefs.edit().putBoolean("auto_failover", isChecked).apply()
+        }
+
         VpnState.onLog = { line ->
             runOnUiThread { appendLog(line) }
         }
@@ -219,57 +232,39 @@ class MainActivity : AppCompatActivity() {
         VpnState.onStatusChanged = { connected, text ->
             runOnUiThread {
                 vpnStatusText.text = "VPN: $text"
+                nodeInfoText.text = VpnState.currentNodeInfo
                 if (connected) {
                     setMainConnectedUi()
                     startConnectionTimer()
                 } else {
                     stopConnectionTimer()
-                    if (text == "خاموش" || text.startsWith("خطا")) {
+                    if (text == "خاموش" || text.startsWith("خطا") || text.startsWith("اتصال قطع")) {
                         setMainDisconnectedUi()
                     }
                 }
             }
         }
 
-        // باز کردن سایدبار
         menuButton.setOnClickListener {
             drawerLayout.openDrawer(GravityCompat.END)
         }
 
-        // نوار پایین صفحه اصلی -> مستقیم صفحه اشتراک و انتخاب نود
         serverBar.setOnClickListener {
             openDetailPage(pageSubscription, "اشتراک و انتخاب نود")
         }
 
-        // دکمه بازگشت صفحات تنظیمات
         detailBackButton.setOnClickListener {
             detailOverlay.visibility = View.GONE
         }
 
-        // کلیک‌های منوی سایدبار
-        menuSubscription.setOnClickListener {
-            openDetailPage(pageSubscription, "اشتراک و انتخاب نود")
-        }
-        menuConnection.setOnClickListener {
-            openDetailPage(pageConnection, "تنظیمات اتصال")
-        }
-        menuTest.setOnClickListener {
-            openDetailPage(pageTest, "تست اتصال و پینگ")
-        }
-        menuCore.setOnClickListener {
-            openDetailPage(pageCore, "کنترل هسته Xray")
-        }
-        menuLog.setOnClickListener {
-            openDetailPage(pageLog, "لاگ زنده هسته")
-        }
-        menuUpdate.setOnClickListener {
-            openDetailPage(pageUpdate, "بروزرسانی برنامه")
-        }
-        menuAbout.setOnClickListener {
-            openDetailPage(pageAbout, "درباره MyVPN")
-        }
+        menuSubscription.setOnClickListener { openDetailPage(pageSubscription, "اشتراک و انتخاب نود") }
+        menuConnection.setOnClickListener { openDetailPage(pageConnection, "تنظیمات اتصال") }
+        menuTest.setOnClickListener { openDetailPage(pageTest, "تست اتصال و پینگ") }
+        menuCore.setOnClickListener { openDetailPage(pageCore, "کنترل هسته Xray") }
+        menuLog.setOnClickListener { openDetailPage(pageLog, "لاگ زنده هسته") }
+        menuUpdate.setOnClickListener { openDetailPage(pageUpdate, "بروزرسانی برنامه") }
+        menuAbout.setOnClickListener { openDetailPage(pageAbout, "درباره MyVPN") }
 
-        // دکمه بزرگ پاور
         powerButton.setOnClickListener { toggleVpn() }
 
         pasteButton.setOnClickListener {
@@ -287,7 +282,9 @@ class MainActivity : AppCompatActivity() {
             nodeDetailText.text = "هنوز نودی انتخاب نشده"
             testResultText.text = "نتیجه تست اتصال: -"
             pingResultText.text = "پینگ نود: -"
+            pingAllResultsText.text = "نتیجه پینگ نودها اینجا نمایش داده می‌شود"
             lastParsed = null
+            lastPingResults = null
             appendLog("[UI] کادر ورودی پاک شد")
         }
 
@@ -307,6 +304,28 @@ class MainActivity : AppCompatActivity() {
         btnTest.setOnClickListener { runConnectivityTest() }
         btnPing.setOnClickListener { pingSelectedNode() }
 
+        pingAllButton.setOnClickListener { pingAllNodes() }
+
+        connectFastestButton.setOnClickListener {
+            val results = lastPingResults
+            if (results.isNullOrEmpty()) {
+                Toast.makeText(this, "اول یک بار «پینگ همه نودها» را بزن", Toast.LENGTH_LONG).show()
+                return@setOnClickListener
+            }
+            val fastest = results.firstOrNull { it.success }
+            if (fastest == null) {
+                Toast.makeText(this, "هیچ نودی جواب نداد", Toast.LENGTH_LONG).show()
+                return@setOnClickListener
+            }
+            val raw = linkInput.text.toString().trim()
+            if (raw.isEmpty()) {
+                Toast.makeText(this, "لینک خالی است", Toast.LENGTH_LONG).show()
+                return@setOnClickListener
+            }
+            appendLog("[PingAll] Connecting to fastest node index ${fastest.linkIndex}")
+            connectToNodeIndex(raw, fastest.linkIndex)
+        }
+
         btnStop.setOnClickListener {
             XrayManager.stop()
             stopConnectionTimer()
@@ -314,9 +333,7 @@ class MainActivity : AppCompatActivity() {
             appendLog("[UI] هسته خاموش شد")
         }
 
-        checkUpdateButton.setOnClickListener {
-            autoCheckAndDownload(manual = true)
-        }
+        checkUpdateButton.setOnClickListener { autoCheckAndDownload(manual = true) }
 
         installUpdateButton.setOnClickListener {
             val apk = downloadedApk
@@ -331,6 +348,100 @@ class MainActivity : AppCompatActivity() {
             autoCheckDone = true
             autoCheckAndDownload(manual = false)
         }
+    }
+
+    private fun pingAllNodes() {
+        val raw = linkInput.text.toString().trim()
+        if (raw.isEmpty()) {
+            Toast.makeText(this, "لطفاً ابتدا لینک اشتراک یا نود را وارد کنید", Toast.LENGTH_LONG).show()
+            return
+        }
+
+        pingAllResultsText.text = "در حال پینگ همه نودها..."
+        connectFastestButton.isEnabled = false
+
+        Thread {
+            try {
+                val links = ConfigBuilder.extractAllLinks(raw)
+                val sorted = ConfigBuilder.sortLinks(links)
+                if (sorted.isEmpty()) {
+                    runOnUiThread {
+                        pingAllResultsText.text = "نودی پیدا نشد"
+                    }
+                    return@Thread
+                }
+
+                runOnUiThread {
+                    pingAllResultsText.text = "در حال پینگ ${sorted.size} نود..."
+                }
+
+                val results = NodePinger.pingAll(sorted, 3000)
+                lastPingResults = results
+
+                val sb = StringBuilder()
+                results.forEachIndexed { i, r ->
+                    val status = if (r.success) "${r.pingMs} ms" else "timeout"
+                    val icon = if (r.success) "✅" else "❌"
+                    sb.append("${i + 1}. $icon ${r.protocol} • ${r.address}:${r.port} — $status\n")
+                }
+
+                runOnUiThread {
+                    pingAllResultsText.text = sb.toString().trim()
+                    connectFastestButton.isEnabled = true
+                    appendLog("[PingAll] Done: ${results.size} nodes, ${results.count { it.success }} alive")
+                }
+            } catch (e: Throwable) {
+                runOnUiThread {
+                    pingAllResultsText.text = "خطا: ${e.message}"
+                    appendLog("[PingAll] Error: ${e.message}")
+                }
+            }
+        }.start()
+    }
+
+    private fun connectToNodeIndex(raw: String, index: Int) {
+        if (VpnState.connected || XrayManager.isRunning) {
+            stopVpnNow()
+            Thread.sleep(500)
+        }
+
+        statusBadge.text = "در حال اتصال"
+        disconnectHintText.text = "در حال اتصال به نود انتخابی..."
+
+        Thread {
+            try {
+                val parsed = ConfigBuilder.parseWithIndex(raw, index, fragCheck.isChecked)
+                lastParsed = parsed
+
+                VpnState.currentInput = raw
+                VpnState.currentNodeIndex = index
+                VpnState.currentFragmentEnabled = fragCheck.isChecked
+                VpnState.totalNodes = parsed.totalNodes
+                VpnState.currentNodeInfo = "${parsed.protocol} • ${parsed.address}:${parsed.port}"
+
+                val cfgFile = File(filesDir, "xray_config.json")
+                cfgFile.writeText(parsed.configJson)
+
+                runOnUiThread {
+                    nodeInfoText.text = VpnState.currentNodeInfo
+                    nodeDetailText.text = "نود ${parsed.nodeIndex} از ${parsed.totalNodes} • ${parsed.protocol}\n${parsed.address}:${parsed.port}"
+                    appendLog("[Config] Selected node ${index + 1}/${parsed.totalNodes}: ${parsed.address}:${parsed.port}")
+
+                    val prepareIntent = VpnService.prepare(this)
+                    if (prepareIntent != null) {
+                        vpnPermissionLauncher.launch(prepareIntent)
+                    } else {
+                        launchVpnService()
+                    }
+                }
+            } catch (e: Throwable) {
+                runOnUiThread {
+                    setMainDisconnectedUi()
+                    nodeInfoText.text = "خطا: ${e.message}"
+                    appendLog("[Error] ${e.message}")
+                }
+            }
+        }.start()
     }
 
     private fun requestNotificationPermissionIfNeeded() {
@@ -494,11 +605,19 @@ class MainActivity : AppCompatActivity() {
             try {
                 val parsed = ConfigBuilder.parse(raw, fragCheck.isChecked, rotate)
                 lastParsed = parsed
+
+                // ذخیره در VpnState برای Watchdog و Auto-Failover
+                VpnState.currentInput = raw
+                VpnState.currentNodeIndex = parsed.nodeIndex - 1
+                VpnState.currentFragmentEnabled = fragCheck.isChecked
+                VpnState.totalNodes = parsed.totalNodes
+                VpnState.currentNodeInfo = "${parsed.protocol} • ${parsed.address}:${parsed.port}"
+
                 val cfgFile = File(filesDir, "xray_config.json")
                 cfgFile.writeText(parsed.configJson)
 
                 runOnUiThread {
-                    nodeInfoText.text = "${parsed.protocol} • ${parsed.address}:${parsed.port}"
+                    nodeInfoText.text = VpnState.currentNodeInfo
                     nodeDetailText.text = "نود ${parsed.nodeIndex} از ${parsed.totalNodes} • ${parsed.protocol}\n${parsed.address}:${parsed.port}"
                     pingResultText.text = "پینگ نود: -"
                     appendLog("[Config] Selected ${parsed.address}:${parsed.port} (${parsed.protocol})")
@@ -652,6 +771,7 @@ class MainActivity : AppCompatActivity() {
         if (VpnState.connected) {
             setMainConnectedUi()
             vpnStatusText.text = "VPN: ${VpnState.statusText}"
+            nodeInfoText.text = VpnState.currentNodeInfo
             startConnectionTimer()
             val now = System.currentTimeMillis()
             if (now - lastAutoTestAtMs > 5000) {
@@ -713,8 +833,15 @@ class MainActivity : AppCompatActivity() {
             try {
                 val parsed = ConfigBuilder.parse(raw, fragCheck.isChecked, rotate)
                 lastParsed = parsed
+
+                VpnState.currentInput = raw
+                VpnState.currentNodeIndex = parsed.nodeIndex - 1
+                VpnState.currentFragmentEnabled = fragCheck.isChecked
+                VpnState.totalNodes = parsed.totalNodes
+                VpnState.currentNodeInfo = "${parsed.protocol} • ${parsed.address}:${parsed.port}"
+
                 runOnUiThread {
-                    nodeInfoText.text = "${parsed.protocol} • ${parsed.address}:${parsed.port}"
+                    nodeInfoText.text = VpnState.currentNodeInfo
                     nodeDetailText.text = "نود ${parsed.nodeIndex} از ${parsed.totalNodes} • ${parsed.protocol}\n${parsed.address}:${parsed.port}"
                     appendLog("[Config] Selected ${parsed.address}:${parsed.port} (${parsed.protocol})")
                 }
@@ -761,7 +888,6 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        // مهم: اینجا XrayManager.stop() را صدا نمی‌زنیم تا با بسته شدن موقت Activity، VPN قطع نشود
         handler.removeCallbacks(timerRunnable)
         VpnState.onLog = null
         VpnState.onStatusChanged = null

@@ -22,11 +22,53 @@ object ConfigBuilder {
 
     fun parse(input: String, fragmentEnabled: Boolean = true, rotate: Boolean = false): ParsedConfig {
         val links = extractAllLinks(input)
-        if (links.isEmpty()) {
-            throw IllegalArgumentException("لینک معتبر VLESS/VMess/Trojan/SS پیدا نشد")
+        if (links.isEmpty()) throw IllegalArgumentException("لینک معتبر VLESS/VMess/Trojan/SS پیدا نشد")
+        val sorted = sortLinks(links)
+        val hash = input.hashCode()
+        if (hash != lastInputHash) {
+            lastInputHash = hash
+            currentIndex = 0
+        } else if (rotate) {
+            currentIndex = (currentIndex + 1) % sorted.size
         }
+        return parseWithIndex(input, currentIndex, fragmentEnabled)
+    }
 
-        val sorted = links.sortedByDescending { link ->
+    fun parseWithIndex(input: String, index: Int, fragmentEnabled: Boolean = true): ParsedConfig {
+        val links = extractAllLinks(input)
+        if (links.isEmpty()) throw IllegalArgumentException("لینک معتبر VLESS/VMess/Trojan/SS پیدا نشد")
+        val sorted = sortLinks(links)
+        val actualIndex = index.coerceIn(0, sorted.size - 1)
+        val chosen = sorted[actualIndex]
+        val built = buildLink(chosen, fragmentEnabled)
+        return ParsedConfig(
+            configJson = built.json,
+            address = built.address,
+            port = built.port,
+            protocol = built.protocol,
+            nodeIndex = actualIndex + 1,
+            totalNodes = sorted.size
+        )
+    }
+
+    fun extractAllLinks(input: String): List<String> {
+        var text = input.trim()
+        if (text.startsWith("http://") || text.startsWith("https://")) {
+            text = URL(text).openStream().bufferedReader().use { it.readText() }.trim()
+        }
+        val prefixes = listOf("vless://", "vmess://", "trojan://", "ss://")
+        if (prefixes.any { text.startsWith(it) }) {
+            return text.lines().map { it.trim() }.filter { l -> prefixes.any { l.startsWith(it) } }
+        }
+        val decoded = tryDecodeBase64(text)
+        return decoded.lines()
+            .map { it.trim() }
+            .filter { l -> prefixes.any { l.startsWith(it) } }
+            .distinct()
+    }
+
+    fun sortLinks(links: List<String>): List<String> {
+        return links.sortedByDescending { link ->
             var score = 0
             if (link.startsWith("vless://")) score += 100
             if (link.startsWith("trojan://")) score += 80
@@ -37,51 +79,58 @@ object ConfigBuilder {
             if (link.contains("security=tls")) score += 60
             score
         }
-
-        val hash = input.hashCode()
-        if (hash != lastInputHash) {
-            lastInputHash = hash
-            currentIndex = 0
-        } else if (rotate) {
-            currentIndex = (currentIndex + 1) % sorted.size
-        }
-
-        val chosen = sorted[currentIndex]
-        val built = when {
-            chosen.startsWith("vless://") -> buildVless(chosen, fragmentEnabled)
-            chosen.startsWith("vmess://") -> buildVmess(chosen, fragmentEnabled)
-            chosen.startsWith("trojan://") -> buildTrojan(chosen, fragmentEnabled)
-            chosen.startsWith("ss://") -> buildShadowsocks(chosen)
-            else -> throw IllegalArgumentException("پروتکل پشتیبانی نمی‌شود")
-        }
-
-        return ParsedConfig(
-            configJson = built.json,
-            address = built.address,
-            port = built.port,
-            protocol = built.protocol,
-            nodeIndex = currentIndex + 1,
-            totalNodes = sorted.size
-        )
     }
 
-    private fun extractAllLinks(input: String): List<String> {
-        var text = input.trim()
+    fun protocolName(link: String): String = when {
+        link.startsWith("vless://") -> "VLESS"
+        link.startsWith("vmess://") -> "VMess"
+        link.startsWith("trojan://") -> "Trojan"
+        link.startsWith("ss://") -> "SS"
+        else -> "?"
+    }
 
-        if (text.startsWith("http://") || text.startsWith("https://")) {
-            text = URL(text).openStream().bufferedReader().use { it.readText() }.trim()
+    fun extractAddressPort(link: String): Pair<String, Int>? {
+        return try {
+            when {
+                link.startsWith("vless://") || link.startsWith("trojan://") -> {
+                    val uri = Uri.parse(link)
+                    val host = uri.host ?: return null
+                    val port = if (uri.port > 0) uri.port else 443
+                    Pair(host, port)
+                }
+                link.startsWith("vmess://") -> {
+                    val b64 = link.removePrefix("vmess://").trim()
+                    val obj = JSONObject(String(Base64.decode(b64, Base64.DEFAULT)))
+                    val host = obj.optString("add")
+                    if (host.isEmpty()) null else Pair(host, obj.optInt("port", 443))
+                }
+                link.startsWith("ss://") -> {
+                    var body = link.removePrefix("ss://").substringBefore("#").substringBefore("?")
+                    if (body.contains("@")) {
+                        val hostPort = body.split("@", limit = 2)[1]
+                        val hp = hostPort.split(":", limit = 2)
+                        Pair(hp[0], hp[1].toInt())
+                    } else {
+                        val decoded = try {
+                            String(Base64.decode(body, Base64.URL_SAFE or Base64.NO_PADDING), Charsets.UTF_8)
+                        } catch (e: Exception) {
+                            try {
+                                String(Base64.decode(body, Base64.DEFAULT), Charsets.UTF_8)
+                            } catch (e2: Exception) {
+                                body
+                            }
+                        }
+                        val atIdx = decoded.lastIndexOf('@')
+                        val hostPort = decoded.substring(atIdx + 1)
+                        val hp = hostPort.split(":", limit = 2)
+                        Pair(hp[0], hp[1].toInt())
+                    }
+                }
+                else -> null
+            }
+        } catch (e: Exception) {
+            null
         }
-
-        val prefixes = listOf("vless://", "vmess://", "trojan://", "ss://")
-        if (prefixes.any { text.startsWith(it) }) {
-            return text.lines().map { it.trim() }.filter { l -> prefixes.any { l.startsWith(it) } }
-        }
-
-        val decoded = tryDecodeBase64(text)
-        return decoded.lines()
-            .map { it.trim() }
-            .filter { l -> prefixes.any { l.startsWith(it) } }
-            .distinct()
     }
 
     private fun tryDecodeBase64(input: String): String {
@@ -103,6 +152,16 @@ object ConfigBuilder {
     }
 
     private data class Built(val json: String, val address: String, val port: Int, val protocol: String)
+
+    private fun buildLink(link: String, fragmentEnabled: Boolean): Built {
+        return when {
+            link.startsWith("vless://") -> buildVless(link, fragmentEnabled)
+            link.startsWith("vmess://") -> buildVmess(link, fragmentEnabled)
+            link.startsWith("trojan://") -> buildTrojan(link, fragmentEnabled)
+            link.startsWith("ss://") -> buildShadowsocks(link)
+            else -> throw IllegalArgumentException("پروتکل پشتیبانی نمی‌شود")
+        }
+    }
 
     private fun buildStream(
         net: String,
@@ -369,15 +428,18 @@ object ConfigBuilder {
         val root = JSONObject()
         root.put("log", JSONObject().apply { put("loglevel", "info") })
 
+        // DNS: DoH برای resolve آدرس سرور پروکسی (رفع مشکل DNS Poisoning ایران)
         root.put("dns", JSONObject().apply {
             put("servers", JSONArray().apply {
-                put("1.1.1.1")
-                put("8.8.8.8")
+                put("https://1.1.1.1/dns-query")
+                put("https://8.8.8.8/dns-query")
             })
+            put("queryStrategy", "UseIPv4")
         })
 
         root.put("inbounds", JSONArray().apply {
             put(JSONObject().apply {
+                put("tag", "socks-in")
                 put("port", 10808)
                 put("listen", "127.0.0.1")
                 put("protocol", "socks")
@@ -419,43 +481,38 @@ object ConfigBuilder {
             put("protocol", "blackhole")
         }
 
-        val dnsOutbound = JSONObject().apply {
-            put("tag", "dns-out")
-            put("protocol", "dns")
-            put("settings", JSONObject().apply { put("network", "tcp") })
-        }
-
         root.put("outbounds", JSONArray().apply {
             put(proxyOutbound)
             put(directOutbound)
             put(blockOutbound)
-            put(dnsOutbound)
         })
 
+        // مسیریابی ایران‌محور:
+        // 1) DNS از طریق تونل (پورت 53 → proxy)
+        // 2) IPهای داخلی و خصوصی مستقیم
+        // 3) دامنه‌های .ir مستقیم
+        // 4) بقیه از تونل
         root.put("routing", JSONObject().apply {
             put("domainStrategy", "IPIfNonMatch")
             put("rules", JSONArray().apply {
-                // DNS queries -> dns-out برای جلوگیری از DNS Poisoning
                 put(JSONObject().apply {
                     put("type", "field")
                     put("inboundTag", JSONArray().apply { put("socks-in") })
                     put("port", "53")
-                    put("outboundTag", "dns-out")
+                    put("outboundTag", "proxy")
                 })
-                // دامنه‌های .ir مستقیم
-                put(JSONObject().apply {
-                    put("type", "field")
-                    put("domain", JSONArray().apply { put("domain:.ir") })
-                    put("outboundTag", "direct")
-                })
-                // IPهای خصوصی مستقیم
                 put(JSONObject().apply {
                     put("type", "field")
                     put("ip", JSONArray().apply {
-                        put("127.0.0.0/8")
-                        put("10.0.0.0/8")
-                        put("172.16.0.0/12")
-                        put("192.168.0.0/16")
+                        put("geoip:private")
+                        put("geoip:ir")
+                    })
+                    put("outboundTag", "direct")
+                })
+                put(JSONObject().apply {
+                    put("type", "field")
+                    put("domain", JSONArray().apply {
+                        put("domain:.ir")
                     })
                     put("outboundTag", "direct")
                 })

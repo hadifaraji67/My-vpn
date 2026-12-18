@@ -12,6 +12,18 @@ object XrayManager {
     var isRunning: Boolean = false
         private set
 
+    private fun ensureGeoAssets(context: Context) {
+        val geoip = File(context.filesDir, "geoip.dat")
+        if (!geoip.exists() || geoip.length() < 1000) {
+            try {
+                context.assets.open("geoip.dat").use { input ->
+                    geoip.outputStream().use { output -> input.copyTo(output) }
+                }
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
     fun start(
         context: Context,
         configJson: String,
@@ -23,6 +35,8 @@ object XrayManager {
                 onResult(true, "هسته از قبل روشن است")
                 return
             }
+            ensureGeoAssets(context)
+
             val bin = File(context.applicationInfo.nativeLibraryDir, "libxray.so")
             if (!bin.exists()) {
                 onResult(false, "فایل هسته Xray پیدا نشد: ${bin.absolutePath}")
@@ -52,7 +66,7 @@ object XrayManager {
                                     onLog(line ?: "")
                                 }
                             }
-                        } catch (_: Exception) {
+                        } catch (_: Throwable) {
                         }
                     }
                     readerThread.start()
@@ -67,12 +81,12 @@ object XrayManager {
                         isRunning = true
                         onResult(true, "هسته Xray روی SOCKS5 127.0.0.1:10808 گوش می‌دهد")
                     }
-                } catch (e: Exception) {
+                } catch (e: Throwable) {
                     isRunning = false
                     onResult(false, "خطا در اجرای هسته: ${e.message}")
                 }
             }.start()
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             isRunning = false
             onResult(false, e.message ?: "خطای ناشناخته")
         }
@@ -81,7 +95,7 @@ object XrayManager {
     fun stop() {
         try {
             process?.destroy()
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
         }
         process = null
         isRunning = false
