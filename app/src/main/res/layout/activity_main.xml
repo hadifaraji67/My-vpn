@@ -150,6 +150,7 @@
                     android:id="@+id/powerRing"
                     android:layout_width="230dp"
                     android:layout_height="230dp"
+                    android:layout_gravity="center"
                     android:background="@drawable/bg_power_outer"
                     android:padding="24dp">
 
@@ -159,6 +160,7 @@
                         android:layout_height="match_parent"
                         android:background="@drawable/bg_power_inner"
                         android:contentDescription="اتصال یا قطع VPN"
+                        android:scaleType="centerInside"
                         android:tint="@color/power_icon_off"
                         android:src="@drawable/ic_power" />
                 </FrameLayout>
