@@ -6,6 +6,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.VpnService
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.View
@@ -20,13 +22,17 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import java.io.File
+import java.net.InetSocketAddress
+import java.net.Socket
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var statusBadge: TextView
     private lateinit var vpnStatusText: TextView
+    private lateinit var connectionTimeText: TextView
     private lateinit var nodeInfoText: TextView
     private lateinit var testResultText: TextView
+    private lateinit var pingResultText: TextView
     private lateinit var logText: TextView
     private lateinit var logScroll: ScrollView
     private lateinit var linkInput: EditText
@@ -43,6 +49,24 @@ class MainActivity : AppCompatActivity() {
     private var downloadedApk: File? = null
     private var pendingInstall = false
     private var autoCheckDone = false
+    private var lastParsed: ParsedConfig? = null
+
+    private var connectedAtMs: Long = 0L
+    private val handler = Handler(Looper.getMainLooper())
+    private val timerRunnable = object : Runnable {
+        override fun run() {
+            if (connectedAtMs > 0L) {
+                val elapsed = (System.currentTimeMillis() - connectedAtMs) / 1000
+                val h = elapsed / 3600
+                val m = (elapsed % 3600) / 60
+                val s = elapsed % 60
+                connectionTimeText.text = String.format("مدت اتصال: %02d:%02d:%02d", h, m, s)
+                handler.postDelayed(this, 1000)
+            } else {
+                connectionTimeText.text = "مدت اتصال: 00:00:00"
+            }
+        }
+    }
 
     private val prefs by lazy { getSharedPreferences("myvpn_ui_prefs", Context.MODE_PRIVATE) }
 
@@ -64,8 +88,10 @@ class MainActivity : AppCompatActivity() {
 
         statusBadge = findViewById(R.id.statusBadge)
         vpnStatusText = findViewById(R.id.vpnStatusText)
+        connectionTimeText = findViewById(R.id.connectionTimeText)
         nodeInfoText = findViewById(R.id.nodeInfoText)
         testResultText = findViewById(R.id.testResultText)
+        pingResultText = findViewById(R.id.pingResultText)
         logText = findViewById(R.id.logText)
         logScroll = findViewById(R.id.logScroll)
         linkInput = findViewById(R.id.linkInput)
@@ -82,6 +108,7 @@ class MainActivity : AppCompatActivity() {
         val btnStart = findViewById<Button>(R.id.startCoreButton)
         val btnNext = findViewById<Button>(R.id.nextNodeButton)
         val btnTest = findViewById<Button>(R.id.testProxyButton)
+        val btnPing = findViewById<Button>(R.id.pingNodeButton)
         val btnStop = findViewById<Button>(R.id.stopCoreButton)
         val btnClearLog = findViewById<Button>(R.id.clearLogButton)
         val btnCopyLog = findViewById<Button>(R.id.copyLogButton)
@@ -90,7 +117,6 @@ class MainActivity : AppCompatActivity() {
 
         versionText.text = "نسخه فعلی: ${UpdateManager.currentVersionName(this)} (کد ${UpdateManager.currentVersionCode(this)})"
 
-        // بازیابی لینک و تنظیمات ذخیره‌شده
         val savedLink = prefs.getString("saved_link", "")
         if (!savedLink.isNullOrEmpty()) {
             linkInput.setText(savedLink)
@@ -119,8 +145,12 @@ class MainActivity : AppCompatActivity() {
                 vpnStatusText.text = "VPN کل گوشی: $text"
                 if (connected) {
                     updateStatus("وضعیت: VPN متصل است ✅", true)
-                } else if (text == "خاموش" || text.startsWith("خطا")) {
-                    updateStatus("وضعیت: خاموش", false)
+                    startConnectionTimer()
+                } else {
+                    stopConnectionTimer()
+                    if (text == "خاموش" || text.startsWith("خطا")) {
+                        updateStatus("وضعیت: خاموش", false)
+                    }
                 }
             }
         }
@@ -138,6 +168,8 @@ class MainActivity : AppCompatActivity() {
             prefs.edit().putString("saved_link", "").apply()
             nodeInfoText.text = "نود انتخاب‌شده: هنوز شروع نشده"
             testResultText.text = "نتیجه تست اتصال: -"
+            pingResultText.text = "پینگ نود: -"
+            lastParsed = null
             appendLog("[UI] کادر ورودی پاک شد")
         }
 
@@ -155,9 +187,11 @@ class MainActivity : AppCompatActivity() {
         btnStart.setOnClickListener { startWithRotation(false) }
         btnNext.setOnClickListener { startWithRotation(true) }
         btnTest.setOnClickListener { runConnectivityTest() }
+        btnPing.setOnClickListener { pingSelectedNode() }
 
         btnStop.setOnClickListener {
             XrayManager.stop()
+            stopConnectionTimer()
             updateStatus("وضعیت: خاموش", false)
             nodeInfoText.text = "نود انتخاب‌شده: متوقف شد"
             appendLog("[UI] هسته خاموش شد")
@@ -172,6 +206,7 @@ class MainActivity : AppCompatActivity() {
                 action = MyVpnService.ACTION_STOP
             }
             startService(stopIntent)
+            stopConnectionTimer()
             updateStatus("وضعیت: خاموش", false)
             vpnStatusText.text = "VPN کل گوشی: خاموش"
             appendLog("[VPN] درخواست قطع VPN ارسال شد")
@@ -196,6 +231,47 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun startConnectionTimer() {
+        if (connectedAtMs == 0L) {
+            connectedAtMs = System.currentTimeMillis()
+            handler.removeCallbacks(timerRunnable)
+            handler.post(timerRunnable)
+        }
+    }
+
+    private fun stopConnectionTimer() {
+        connectedAtMs = 0L
+        handler.removeCallbacks(timerRunnable)
+        connectionTimeText.text = "مدت اتصال: 00:00:00"
+    }
+
+    private fun pingSelectedNode() {
+        val parsed = lastParsed
+        if (parsed == null) {
+            pingResultText.text = "پینگ نود: ابتدا یک نود را روشن یا انتخاب کن"
+            return
+        }
+        pingResultText.text = "پینگ نود: در حال اندازه‌گیری..."
+        Thread {
+            val start = System.currentTimeMillis()
+            try {
+                Socket().use { s ->
+                    s.connect(InetSocketAddress(parsed.address, parsed.port), 3000)
+                }
+                val ms = System.currentTimeMillis() - start
+                runOnUiThread {
+                    pingResultText.text = "پینگ نود (${parsed.address}:${parsed.port}): ${ms} ms ✅"
+                    appendLog("[Ping] ${parsed.address}:${parsed.port} -> ${ms}ms")
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    pingResultText.text = "پینگ نود ❌ ${e.message}"
+                    appendLog("[Ping] FAILED ${parsed.address}:${parsed.port} -> ${e.message}")
+                }
+            }
+        }.start()
+    }
+
     private fun prepareAndStartVpn(rotate: Boolean) {
         val raw = linkInput.text.toString().trim()
         if (raw.isEmpty()) {
@@ -209,11 +285,13 @@ class MainActivity : AppCompatActivity() {
         Thread {
             try {
                 val parsed = ConfigBuilder.parse(raw, fragCheck.isChecked, rotate)
+                lastParsed = parsed
                 val cfgFile = File(filesDir, "xray_config.json")
                 cfgFile.writeText(parsed.configJson)
 
                 runOnUiThread {
                     nodeInfoText.text = "نود ${parsed.nodeIndex} از ${parsed.totalNodes} • ${parsed.protocol} • ${parsed.address}:${parsed.port}"
+                    pingResultText.text = "پینگ نود: -"
                     appendLog("[Config] Selected ${parsed.address}:${parsed.port} (${parsed.protocol})")
 
                     val prepareIntent = VpnService.prepare(this)
@@ -365,12 +443,14 @@ class MainActivity : AppCompatActivity() {
         if (VpnState.connected) {
             updateStatus("وضعیت: VPN متصل است ✅", true)
             vpnStatusText.text = "VPN کل گوشی: ${VpnState.statusText}"
+            startConnectionTimer()
             Thread {
                 Thread.sleep(1200)
                 runConnectivityTest()
             }.start()
         } else {
             vpnStatusText.text = "VPN کل گوشی: ${VpnState.statusText}"
+            stopConnectionTimer()
         }
     }
 
@@ -411,11 +491,13 @@ class MainActivity : AppCompatActivity() {
 
         updateStatus("وضعیت: در حال آماده‌سازی...", false)
         testResultText.text = "نتیجه تست اتصال: -"
+        pingResultText.text = "پینگ نود: -"
         appendLog(if (rotate) "[UI] رفتن به نود بعدی..." else "[UI] شروع با بهترین نود...")
 
         Thread {
             try {
                 val parsed = ConfigBuilder.parse(raw, fragCheck.isChecked, rotate)
+                lastParsed = parsed
                 runOnUiThread {
                     nodeInfoText.text = "نود ${parsed.nodeIndex} از ${parsed.totalNodes} • ${parsed.protocol} • ${parsed.address}:${parsed.port}"
                     updateStatus("وضعیت: در حال اتصال...", false)
@@ -471,6 +553,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        handler.removeCallbacks(timerRunnable)
         VpnState.onLog = null
         VpnState.onStatusChanged = null
     }
