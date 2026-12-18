@@ -34,7 +34,7 @@
                     android:layout_marginStart="8dp"
                     android:layout_weight="1"
                     android:text="MyVPN"
-                    android:textColor="#1B5E20"
+                    android:textColor="@color/brand"
                     android:textSize="20sp"
                     android:textStyle="bold" />
 
@@ -62,7 +62,7 @@
                     android:id="@+id/statusDot"
                     android:layout_width="10dp"
                     android:layout_height="10dp"
-                    android:background="#BDBDBD" />
+                    android:background="@drawable/bg_dot" />
 
                 <TextView
                     android:id="@+id/statusBadge"
@@ -70,7 +70,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginStart="8dp"
                     android:text="قطع"
-                    android:textColor="#1B5E20"
+                    android:textColor="@color/brand"
                     android:textSize="14sp"
                     android:textStyle="bold" />
             </LinearLayout>
@@ -91,7 +91,7 @@
                     android:paddingHorizontal="10dp"
                     android:paddingVertical="4dp"
                     android:text="Fragment: معمولی"
-                    android:textColor="#2E7D32"
+                    android:textColor="@color/ok_text"
                     android:textSize="11sp" />
 
                 <TextView
@@ -103,7 +103,7 @@
                     android:paddingHorizontal="10dp"
                     android:paddingVertical="4dp"
                     android:text="Failover: روشن"
-                    android:textColor="#2E7D32"
+                    android:textColor="@color/ok_text"
                     android:textSize="11sp" />
 
                 <TextView
@@ -114,7 +114,7 @@
                     android:paddingHorizontal="10dp"
                     android:paddingVertical="4dp"
                     android:text="Ping: -"
-                    android:textColor="#616161"
+                    android:textColor="@color/chip_off"
                     android:textSize="11sp" />
             </LinearLayout>
 
@@ -126,7 +126,7 @@
                 android:fontFamily="sans-serif-light"
                 android:gravity="center"
                 android:text="00:00:00"
-                android:textColor="#1B3A1A"
+                android:textColor="@color/text_dark"
                 android:textSize="52sp"
                 android:textStyle="bold" />
 
@@ -137,7 +137,7 @@
                 android:gravity="center"
                 android:letterSpacing="0.08"
                 android:text="برای اتصال لمس کنید"
-                android:textColor="#4E6B4E"
+                android:textColor="@color/text_muted"
                 android:textSize="13sp" />
 
             <FrameLayout
@@ -147,6 +147,7 @@
                 android:gravity="center">
 
                 <FrameLayout
+                    android:id="@+id/powerRing"
                     android:layout_width="230dp"
                     android:layout_height="230dp"
                     android:background="@drawable/bg_power_outer"
@@ -158,6 +159,7 @@
                         android:layout_height="match_parent"
                         android:background="@drawable/bg_power_inner"
                         android:contentDescription="اتصال یا قطع VPN"
+                        android:tint="@color/power_icon_off"
                         android:src="@drawable/ic_power" />
                 </FrameLayout>
             </FrameLayout>
@@ -173,9 +175,11 @@
                     android:layout_height="wrap_content"
                     android:layout_marginEnd="8dp"
                     android:layout_weight="1"
-                    app:cardBackgroundColor="#F4FBF2"
-                    app:cardCornerRadius="16dp"
-                    app:cardElevation="2dp">
+                    app:cardBackgroundColor="@color/surface"
+                    app:cardCornerRadius="20dp"
+                    app:cardElevation="0dp"
+                app:strokeColor="@color/stroke"
+                app:strokeWidth="1dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -199,7 +203,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="DOWNLOAD"
-                                android:textColor="#6B8E6B"
+                                android:textColor="@color/text_muted"
                                 android:textSize="10sp"
                                 android:textStyle="bold" />
 
@@ -208,7 +212,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="0.00 MB/s"
-                                android:textColor="#1B3A1A"
+                                android:textColor="@color/text_dark"
                                 android:textSize="15sp"
                                 android:textStyle="bold" />
                         </LinearLayout>
@@ -219,9 +223,11 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    app:cardBackgroundColor="#F4FBF2"
-                    app:cardCornerRadius="16dp"
-                    app:cardElevation="2dp">
+                    app:cardBackgroundColor="@color/surface"
+                    app:cardCornerRadius="20dp"
+                    app:cardElevation="0dp"
+                app:strokeColor="@color/stroke"
+                app:strokeWidth="1dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -245,7 +251,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="UPLOAD"
-                                android:textColor="#6B8E6B"
+                                android:textColor="@color/text_muted"
                                 android:textSize="10sp"
                                 android:textStyle="bold" />
 
@@ -254,7 +260,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="0.00 MB/s"
-                                android:textColor="#1B3A1A"
+                                android:textColor="@color/text_dark"
                                 android:textSize="15sp"
                                 android:textStyle="bold" />
                         </LinearLayout>
@@ -266,9 +272,11 @@
                 android:id="@+id/serverBar"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                app:cardBackgroundColor="#F4FBF2"
-                app:cardCornerRadius="16dp"
-                app:cardElevation="2dp">
+                app:cardBackgroundColor="@color/surface"
+                app:cardCornerRadius="20dp"
+                app:cardElevation="0dp"
+                app:strokeColor="@color/stroke"
+                app:strokeWidth="1dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -299,7 +307,7 @@
                             android:ellipsize="middle"
                             android:singleLine="true"
                             android:text="اتصال هوشمند"
-                            android:textColor="#1B3A1A"
+                            android:textColor="@color/text_dark"
                             android:textSize="14sp"
                             android:textStyle="bold" />
 
@@ -308,7 +316,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="برای انتخاب لینک و تنظیمات لمس کنید"
-                            android:textColor="#6B8E6B"
+                            android:textColor="@color/text_muted"
                             android:textSize="11sp" />
                     </LinearLayout>
 
@@ -324,7 +332,7 @@
             android:id="@+id/detailOverlay"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:background="#F5F7FA"
+            android:background="@color/bg_light"
             android:clickable="true"
             android:focusable="true"
             android:layoutDirection="rtl"
@@ -338,7 +346,7 @@
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:background="#FFFFFF"
+                    android:background="@color/surface"
                     android:elevation="4dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
@@ -386,8 +394,10 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:layout_marginBottom="12dp"
-                                app:cardCornerRadius="12dp"
-                                app:cardElevation="2dp">
+                                app:cardCornerRadius="16dp"
+                                app:cardElevation="0dp"
+                app:strokeColor="@color/stroke"
+                app:strokeWidth="1dp">
 
                                 <LinearLayout
                                     android:layout_width="match_parent"
@@ -427,8 +437,10 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:layout_marginBottom="12dp"
-                                app:cardCornerRadius="12dp"
-                                app:cardElevation="2dp">
+                                app:cardCornerRadius="16dp"
+                                app:cardElevation="0dp"
+                app:strokeColor="@color/stroke"
+                app:strokeWidth="1dp">
 
                                 <LinearLayout
                                     android:layout_width="match_parent"
@@ -489,8 +501,10 @@
                             <com.google.android.material.card.MaterialCardView
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                app:cardCornerRadius="12dp"
-                                app:cardElevation="2dp">
+                                app:cardCornerRadius="16dp"
+                                app:cardElevation="0dp"
+                app:strokeColor="@color/stroke"
+                app:strokeWidth="1dp">
 
                                 <LinearLayout
                                     android:layout_width="match_parent"
@@ -538,8 +552,10 @@
                             <com.google.android.material.card.MaterialCardView
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                app:cardCornerRadius="12dp"
-                                app:cardElevation="2dp">
+                                app:cardCornerRadius="16dp"
+                                app:cardElevation="0dp"
+                app:strokeColor="@color/stroke"
+                app:strokeWidth="1dp">
 
                                 <LinearLayout
                                     android:layout_width="match_parent"
@@ -640,8 +656,10 @@
                             <com.google.android.material.card.MaterialCardView
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                app:cardCornerRadius="12dp"
-                                app:cardElevation="2dp">
+                                app:cardCornerRadius="16dp"
+                                app:cardElevation="0dp"
+                app:strokeColor="@color/stroke"
+                app:strokeWidth="1dp">
 
                                 <LinearLayout
                                     android:layout_width="match_parent"
@@ -741,8 +759,10 @@
                             <com.google.android.material.card.MaterialCardView
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                app:cardCornerRadius="12dp"
-                                app:cardElevation="2dp">
+                                app:cardCornerRadius="16dp"
+                                app:cardElevation="0dp"
+                app:strokeColor="@color/stroke"
+                app:strokeWidth="1dp">
 
                                 <LinearLayout
                                     android:layout_width="match_parent"
@@ -799,8 +819,10 @@
                             <com.google.android.material.card.MaterialCardView
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                app:cardCornerRadius="12dp"
-                                app:cardElevation="2dp">
+                                app:cardCornerRadius="16dp"
+                                app:cardElevation="0dp"
+                app:strokeColor="@color/stroke"
+                app:strokeWidth="1dp">
 
                                 <LinearLayout
                                     android:layout_width="match_parent"
@@ -847,7 +869,7 @@
                                         android:layout_width="match_parent"
                                         android:layout_height="300dp"
                                         android:layout_marginTop="8dp"
-                                        android:background="#F0F2F5"
+                                        android:background="@color/surface_alt"
                                         android:padding="8dp">
 
                                         <TextView
@@ -876,8 +898,10 @@
                             <com.google.android.material.card.MaterialCardView
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                app:cardCornerRadius="12dp"
-                                app:cardElevation="2dp">
+                                app:cardCornerRadius="16dp"
+                                app:cardElevation="0dp"
+                app:strokeColor="@color/stroke"
+                app:strokeWidth="1dp">
 
                                 <LinearLayout
                                     android:layout_width="match_parent"
@@ -950,8 +974,10 @@
                             <com.google.android.material.card.MaterialCardView
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                app:cardCornerRadius="12dp"
-                                app:cardElevation="2dp">
+                                app:cardCornerRadius="16dp"
+                                app:cardElevation="0dp"
+                app:strokeColor="@color/stroke"
+                app:strokeWidth="1dp">
 
                                 <LinearLayout
                                     android:layout_width="match_parent"
@@ -999,7 +1025,7 @@
         android:layout_height="match_parent"
         android:layout_gravity="end"
         android:layoutDirection="rtl"
-        android:background="#FFFFFF"
+        android:background="@color/surface"
         android:fillViewport="true">
 
         <LinearLayout
@@ -1048,7 +1074,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="1dp"
                 android:layout_marginBottom="12dp"
-                android:background="#E0E0E0" />
+                android:background="@color/stroke" />
 
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/menuSubscription"
@@ -1057,8 +1083,10 @@
                 android:layout_marginBottom="8dp"
                 android:clickable="true"
                 android:focusable="true"
-                app:cardCornerRadius="12dp"
-                app:cardElevation="1dp">
+                app:cardCornerRadius="16dp"
+                app:cardElevation="0dp"
+                app:strokeColor="@color/stroke"
+                app:strokeWidth="1dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -1112,8 +1140,10 @@
                 android:layout_marginBottom="8dp"
                 android:clickable="true"
                 android:focusable="true"
-                app:cardCornerRadius="12dp"
-                app:cardElevation="1dp">
+                app:cardCornerRadius="16dp"
+                app:cardElevation="0dp"
+                app:strokeColor="@color/stroke"
+                app:strokeWidth="1dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -1167,8 +1197,10 @@
                 android:layout_marginBottom="8dp"
                 android:clickable="true"
                 android:focusable="true"
-                app:cardCornerRadius="12dp"
-                app:cardElevation="1dp">
+                app:cardCornerRadius="16dp"
+                app:cardElevation="0dp"
+                app:strokeColor="@color/stroke"
+                app:strokeWidth="1dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -1222,8 +1254,10 @@
                 android:layout_marginBottom="8dp"
                 android:clickable="true"
                 android:focusable="true"
-                app:cardCornerRadius="12dp"
-                app:cardElevation="1dp">
+                app:cardCornerRadius="16dp"
+                app:cardElevation="0dp"
+                app:strokeColor="@color/stroke"
+                app:strokeWidth="1dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -1277,8 +1311,10 @@
                 android:layout_marginBottom="8dp"
                 android:clickable="true"
                 android:focusable="true"
-                app:cardCornerRadius="12dp"
-                app:cardElevation="1dp">
+                app:cardCornerRadius="16dp"
+                app:cardElevation="0dp"
+                app:strokeColor="@color/stroke"
+                app:strokeWidth="1dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -1332,8 +1368,10 @@
                 android:layout_marginBottom="8dp"
                 android:clickable="true"
                 android:focusable="true"
-                app:cardCornerRadius="12dp"
-                app:cardElevation="1dp">
+                app:cardCornerRadius="16dp"
+                app:cardElevation="0dp"
+                app:strokeColor="@color/stroke"
+                app:strokeWidth="1dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -1381,13 +1419,72 @@
             </com.google.android.material.card.MaterialCardView>
 
             <com.google.android.material.card.MaterialCardView
+                android:id="@+id/menuSplit"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="8dp"
+                android:clickable="true"
+                android:focusable="true"
+                app:cardCornerRadius="16dp"
+                app:cardElevation="0dp"
+                app:strokeColor="@color/stroke"
+                app:strokeWidth="1dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:padding="12dp">
+
+                    <TextView
+                        android:layout_width="32dp"
+                        android:layout_height="32dp"
+                        android:gravity="center"
+                        android:text="🔀"
+                        android:textSize="18sp" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="استثنای برنامه‌ها"
+                            android:textColor="@color/text_dark"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Split Tunneling: انتخاب اپ‌هایی که از VPN رد نمی‌شوند"
+                            android:textColor="@color/text_muted"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <ImageView
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:rotation="180"
+                        android:src="@drawable/ic_chevron_right" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <com.google.android.material.card.MaterialCardView
                 android:id="@+id/menuAbout"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:clickable="true"
                 android:focusable="true"
-                app:cardCornerRadius="12dp"
-                app:cardElevation="1dp">
+                app:cardCornerRadius="16dp"
+                app:cardElevation="0dp"
+                app:strokeColor="@color/stroke"
+                app:strokeWidth="1dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"

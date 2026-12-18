@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -212,6 +213,7 @@ class MainActivity : AppCompatActivity() {
         val menuLog = findViewById<View>(R.id.menuLog)
         val menuUpdate = findViewById<View>(R.id.menuUpdate)
         val menuAbout = findViewById<View>(R.id.menuAbout)
+        val menuSplit = findViewById<View>(R.id.menuSplit)
 
         val verName = UpdateManager.currentVersionName(this)
         val verCode = UpdateManager.currentVersionCode(this)
@@ -318,6 +320,10 @@ class MainActivity : AppCompatActivity() {
         menuLog.setOnClickListener { openDetailPage(pageLog, "لاگ زنده هسته") }
         menuUpdate.setOnClickListener { openDetailPage(pageUpdate, "بروزرسانی برنامه") }
         menuAbout.setOnClickListener { openDetailPage(pageAbout, "درباره MyVPN") }
+        menuSplit.setOnClickListener {
+            drawerLayout.closeDrawer(GravityCompat.END)
+            startActivity(Intent(this, SplitTunnelActivity::class.java))
+        }
 
         powerButton.setOnClickListener { toggleVpn() }
 
@@ -430,10 +436,10 @@ class MainActivity : AppCompatActivity() {
         val failoverOn = autoFailoverCheck.isChecked
 
         chipFragmentText.text = "Fragment: ${profile.displayName}"
-        chipFragmentText.setTextColor(if (fragOn) Color.parseColor("#2E7D32") else Color.parseColor("#757575"))
+        chipFragmentText.setTextColor(if (fragOn) c(R.color.ok_text) else c(R.color.chip_off))
 
         chipFailoverText.text = if (failoverOn) "Failover: روشن" else "Failover: خاموش"
-        chipFailoverText.setTextColor(if (failoverOn) Color.parseColor("#2E7D32") else Color.parseColor("#757575"))
+        chipFailoverText.setTextColor(if (failoverOn) c(R.color.ok_text) else c(R.color.chip_off))
     }
 
     private fun dpToPx(dp: Int): Int = (dp * resources.displayMetrics.density).toInt()
@@ -468,7 +474,7 @@ class MainActivity : AppCompatActivity() {
                     val aliveCount = results.count { it.success }
                     chipPingText.text = "Ping: ${results.firstOrNull { it.success }?.pingMs ?: "-"} ms • $aliveCount/${results.size} زنده"
                     chipPingText.setTextColor(
-                        if (aliveCount > 0) Color.parseColor("#2E7D32") else Color.parseColor("#C62828")
+                        if (aliveCount > 0) c(R.color.ok_text) else c(R.color.err_text)
                     )
 
                     for ((displayIndex, r) in results.withIndex()) {
@@ -481,9 +487,9 @@ class MainActivity : AppCompatActivity() {
                                 LinearLayout.LayoutParams.WRAP_CONTENT
                             ).apply { setMargins(0, 0, 0, 8) }
                             background = GradientDrawable().apply {
-                                setColor(if (r.success) Color.parseColor("#F1F8E9") else Color.parseColor("#FFEBEE"))
+                                setColor(if (r.success) c(R.color.ok_bg) else c(R.color.err_bg))
                                 cornerRadius = 12f
-                                setStroke(1, if (r.success) Color.parseColor("#C5E1A5") else Color.parseColor("#FFCDD2"))
+                                setStroke(1, if (r.success) c(R.color.ok_stroke) else c(R.color.err_stroke))
                             }
                             isClickable = true
                             setOnClickListener {
@@ -500,14 +506,14 @@ class MainActivity : AppCompatActivity() {
                         val info = TextView(this@MainActivity).apply {
                             text = "${displayIndex + 1}. ${r.protocol} • ${r.address}:${r.port}"
                             textSize = 13f
-                            setTextColor(Color.parseColor("#1B3A1A"))
+                            setTextColor(c(R.color.text_dark))
                             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                         }
                         val latency = TextView(this@MainActivity).apply {
                             text = if (r.success) "${r.pingMs} ms" else "timeout"
                             textSize = 13f
                             setTypeface(typeface, Typeface.BOLD)
-                            setTextColor(if (r.success) Color.parseColor("#2E7D32") else Color.parseColor("#C62828"))
+                            setTextColor(if (r.success) c(R.color.ok_text) else c(R.color.err_text))
                         }
                         row.addView(icon); row.addView(info); row.addView(latency)
                         pingAllResultsContainer.addView(row)
@@ -626,15 +632,23 @@ class MainActivity : AppCompatActivity() {
         appendLog("[VPN] درخواست قطع VPN ارسال شد")
     }
 
+    private fun c(id: Int): Int = ContextCompat.getColor(this, id)
+
     private fun setMainConnectedUi() {
+        findViewById<View>(R.id.powerRing)?.setBackgroundResource(R.drawable.bg_power_outer_on)
+        powerButton.setBackgroundResource(R.drawable.bg_power_inner_on)
+        powerButton.imageTintList = ColorStateList.valueOf(c(R.color.power_icon_on))
         statusBadge.text = "متصل"
-        statusDot.background?.setTint(Color.parseColor("#00C853"))
+        statusDot.background?.mutate()?.setTint(c(R.color.dot_on))
         disconnectHintText.text = "برای قطع اتصال لمس کنید"
     }
 
     private fun setMainDisconnectedUi() {
+        findViewById<View>(R.id.powerRing)?.setBackgroundResource(R.drawable.bg_power_outer)
+        powerButton.setBackgroundResource(R.drawable.bg_power_inner)
+        powerButton.imageTintList = ColorStateList.valueOf(c(R.color.power_icon_off))
         statusBadge.text = "قطع"
-        statusDot.background?.setTint(Color.parseColor("#9E9E9E"))
+        statusDot.background?.mutate()?.setTint(c(R.color.dot_off))
         disconnectHintText.text = "برای اتصال لمس کنید"
     }
 
@@ -688,14 +702,14 @@ class MainActivity : AppCompatActivity() {
                 runOnUiThread {
                     pingResultText.text = "پینگ نود (${parsed.address}:${parsed.port}): ${ms} ms ✅"
                     chipPingText.text = "Ping: ${ms} ms"
-                    chipPingText.setTextColor(Color.parseColor("#2E7D32"))
+                    chipPingText.setTextColor(c(R.color.ok_text))
                     appendLog("[Ping] ${parsed.address}:${parsed.port} -> ${ms}ms")
                 }
             } catch (e: Throwable) {
                 runOnUiThread {
                     pingResultText.text = "پینگ نود ❌ ${ErrorTranslator.translate(e.message)}"
                     chipPingText.text = "Ping: timeout"
-                    chipPingText.setTextColor(Color.parseColor("#C62828"))
+                    chipPingText.setTextColor(c(R.color.err_text))
                     appendLog("[Ping] FAILED ${parsed.address}:${parsed.port} -> ${e.message}")
                 }
             }

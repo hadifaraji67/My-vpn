@@ -157,10 +157,43 @@ class MyVpnService : VpnService() {
                 .addDnsServer("1.1.1.1")
                 .addDnsServer("8.8.8.8")
 
-            try {
-                builder.addDisallowedApplication(packageName)
-            } catch (t: Throwable) {
-                log("[VPN] addDisallowedApplication failed: ${t.message}")
+            // Split Tunneling: 0 = خاموش، 1 = برنامه‌های انتخابی مستثنا، 2 = فقط برنامه‌های انتخابی
+            val splitPrefs = getSharedPreferences(SplitTunnelActivity.PREFS, MODE_PRIVATE)
+            val splitMode = splitPrefs.getInt(SplitTunnelActivity.KEY_MODE, 0)
+            val splitApps = (splitPrefs.getStringSet(SplitTunnelActivity.KEY_APPS, emptySet()) ?: emptySet())
+                .filter { it != packageName }
+            var allowedApplied = false
+            if (splitMode == 2 && splitApps.isNotEmpty()) {
+                var added = 0
+                for (pkg in splitApps) {
+                    try {
+                        builder.addAllowedApplication(pkg)
+                        added++
+                    } catch (t: Throwable) {
+                        log("[VPN] addAllowedApplication($pkg) failed: ${t.message}")
+                    }
+                }
+                allowedApplied = added > 0
+                log("[VPN] Split tunneling: only $added apps use the VPN")
+            }
+            if (!allowedApplied) {
+                try {
+                    builder.addDisallowedApplication(packageName)
+                } catch (t: Throwable) {
+                    log("[VPN] addDisallowedApplication failed: ${t.message}")
+                }
+                if (splitMode == 1) {
+                    var skipped = 0
+                    for (pkg in splitApps) {
+                        try {
+                            builder.addDisallowedApplication(pkg)
+                            skipped++
+                        } catch (t: Throwable) {
+                            log("[VPN] addDisallowedApplication($pkg) failed: ${t.message}")
+                        }
+                    }
+                    log("[VPN] Split tunneling: $skipped apps bypass the VPN")
+                }
             }
 
             try {
