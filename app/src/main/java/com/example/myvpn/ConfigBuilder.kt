@@ -475,8 +475,10 @@ object ConfigBuilder {
 
         root.put("dns", JSONObject().apply {
             put("servers", JSONArray().apply {
-                put("1.1.1.1")
-                put("8.8.8.8")
+                // DoH مستقیم (بدون عبور از پروکسی) تا حلقه DNS و timeout پیش نیاید
+                put("https+local://1.1.1.1/dns-query")
+                put("https+local://8.8.8.8/dns-query")
+                put("localhost")
             })
             put("queryStrategy", "UseIPv4")
         })
@@ -525,21 +527,27 @@ object ConfigBuilder {
             put("protocol", "blackhole")
         }
 
+        val dnsOutbound = JSONObject().apply {
+            put("tag", "dns-out")
+            put("protocol", "dns")
+        }
+
         root.put("outbounds", JSONArray().apply {
             put(proxyOutbound)
             put(directOutbound)
             put(blockOutbound)
+            put(dnsOutbound)
         })
 
         root.put("routing", JSONObject().apply {
-            put("domainStrategy", "IPIfNonMatch")
+            put("domainStrategy", "AsIs")
             put("rules", JSONArray().apply {
-                // DNS از طریق تونل
+                // درخواست‌های DNS گوشی توسط خود Xray جواب داده می‌شود (DoH)، نه UDP از طریق پروکسی
                 put(JSONObject().apply {
                     put("type", "field")
                     put("inboundTag", JSONArray().apply { put("socks-in") })
                     put("port", "53")
-                    put("outboundTag", "proxy")
+                    put("outboundTag", "dns-out")
                 })
                 // جلوگیری از نشت IPv6 (بلاک کامل)
                 put(JSONObject().apply {
