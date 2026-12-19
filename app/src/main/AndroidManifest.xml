@@ -45,6 +45,10 @@
         </service>
 
         <activity
+            android:name=".NodesActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".SplitTunnelActivity"
             android:exported="false" />
 

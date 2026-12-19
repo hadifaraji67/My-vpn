@@ -132,6 +132,17 @@ class MainActivity : AppCompatActivity() {
 
     private val prefs by lazy { getSharedPreferences("myvpn_ui_prefs", Context.MODE_PRIVATE) }
 
+    private val nodesLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == RESULT_OK) {
+            val idx = result.data?.getIntExtra(NodesActivity.EXTRA_INDEX, -1) ?: -1
+            var raw = linkInput.text.toString().trim()
+            if (raw.isEmpty()) raw = prefs.getString("saved_link", "")?.trim() ?: ""
+            if (idx >= 0 && raw.isNotEmpty()) connectToNodeIndex(raw, idx)
+        }
+    }
+
     private val vpnPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -221,6 +232,7 @@ class MainActivity : AppCompatActivity() {
         val menuUpdate = findViewById<View>(R.id.menuUpdate)
         val menuAbout = findViewById<View>(R.id.menuAbout)
         val menuSplit = findViewById<View>(R.id.menuSplit)
+        val menuNodes = findViewById<View>(R.id.menuNodes)
 
         val verName = UpdateManager.currentVersionName(this)
         val verCode = UpdateManager.currentVersionCode(this)
@@ -327,6 +339,10 @@ class MainActivity : AppCompatActivity() {
         menuLog.setOnClickListener { openDetailPage(pageLog, "لاگ زنده هسته") }
         menuUpdate.setOnClickListener { openDetailPage(pageUpdate, "بروزرسانی برنامه") }
         menuAbout.setOnClickListener { openDetailPage(pageAbout, "درباره MyVPN") }
+        menuNodes.setOnClickListener {
+            drawerLayout.closeDrawer(GravityCompat.END)
+            nodesLauncher.launch(Intent(this, NodesActivity::class.java))
+        }
         menuSplit.setOnClickListener {
             drawerLayout.closeDrawer(GravityCompat.END)
             startActivity(Intent(this, SplitTunnelActivity::class.java))

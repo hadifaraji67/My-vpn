@@ -86,4 +86,21 @@ object NodeStore {
 
     fun lastGoodNode(context: Context): String? =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_LAST_GOOD, null)
+
+    // همه آخرین پینگ‌های موفق ذخیره‌شده: کلید نود -> میلی‌ثانیه
+    fun allPings(context: Context): Map<String, Long> {
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_PINGS, null) ?: return emptyMap()
+        val out = HashMap<String, Long>()
+        try {
+            val obj = JSONObject(raw)
+            val it = obj.keys()
+            while (it.hasNext()) {
+                val k = it.next()
+                val ms = obj.optJSONObject(k)?.optLong("ms", -1L) ?: -1L
+                if (ms >= 0) out[k] = ms
+            }
+        } catch (_: Throwable) {}
+        return out
+    }
 }
