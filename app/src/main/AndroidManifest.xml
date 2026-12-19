@@ -45,6 +45,10 @@
         </service>
 
         <activity
+            android:name=".BackupActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".NodesActivity"
             android:exported="false" />
 

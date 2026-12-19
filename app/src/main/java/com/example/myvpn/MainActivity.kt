@@ -233,6 +233,7 @@ class MainActivity : AppCompatActivity() {
         val menuAbout = findViewById<View>(R.id.menuAbout)
         val menuSplit = findViewById<View>(R.id.menuSplit)
         val menuNodes = findViewById<View>(R.id.menuNodes)
+        val menuBackup = findViewById<View>(R.id.menuBackup)
 
         val verName = UpdateManager.currentVersionName(this)
         val verCode = UpdateManager.currentVersionCode(this)
@@ -339,6 +340,10 @@ class MainActivity : AppCompatActivity() {
         menuLog.setOnClickListener { openDetailPage(pageLog, "لاگ زنده هسته") }
         menuUpdate.setOnClickListener { openDetailPage(pageUpdate, "بروزرسانی برنامه") }
         menuAbout.setOnClickListener { openDetailPage(pageAbout, "درباره MyVPN") }
+        menuBackup.setOnClickListener {
+            drawerLayout.closeDrawer(GravityCompat.END)
+            startActivity(Intent(this, BackupActivity::class.java))
+        }
         menuNodes.setOnClickListener {
             drawerLayout.closeDrawer(GravityCompat.END)
             nodesLauncher.launch(Intent(this, NodesActivity::class.java))

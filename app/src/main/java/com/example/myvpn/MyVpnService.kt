@@ -54,28 +54,34 @@ class MyVpnService : VpnService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_START -> {
-                startForegroundNotification()
-                lifecycleExecutor.execute {
-                    try {
-                        synchronized(failoverLock) {
-                            if (VpnState.connected) {
-                                log("[VPN] Duplicate start ignored: VPN is already connected")
-                            } else {
-                                startVpnInternal()
-                            }
-                        }
-                    } catch (t: Throwable) {
-                        log("[VPN] Fatal startVpn: ${t.javaClass.simpleName}: ${t.message}")
-                        notifyStatus(false, "خطا: ${t.javaClass.simpleName}: ${t.message}")
-                        stopVpn()
-                    }
-                }
-            }
+            // ACTION_START از برنامه؛ SERVICE_INTERFACE وقتی است که خود اندروید (Always-on VPN) سرویس را بالا می‌آورد
+            ACTION_START, VpnService.SERVICE_INTERFACE -> handleStart(intent?.action)
             ACTION_STOP -> lifecycleExecutor.execute { stopVpn() }
             else -> lifecycleExecutor.execute { stopVpn() }
         }
         return START_STICKY
+    }
+
+    private fun handleStart(action: String?) {
+        startForegroundNotification()
+        if (action == VpnService.SERVICE_INTERFACE) {
+            log("[VPN] Started by Android (Always-on VPN)")
+        }
+        lifecycleExecutor.execute {
+            try {
+                synchronized(failoverLock) {
+                    if (VpnState.connected) {
+                        log("[VPN] Duplicate start ignored: VPN is already connected")
+                    } else {
+                        startVpnInternal()
+                    }
+                }
+            } catch (t: Throwable) {
+                log("[VPN] Fatal startVpn: ${t.javaClass.simpleName}: ${t.message}")
+                notifyStatus(false, "خطا: ${t.javaClass.simpleName}: ${t.message}")
+                stopVpn()
+            }
+        }
     }
 
     private fun log(msg: String) {
