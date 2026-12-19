@@ -93,12 +93,29 @@ object ConfigBuilder {
 
     fun extractAllLinksWithCache(context: Context?, input: String): List<String> {
         val trimmed = input.trim()
+
+        // چند اشتراک/لینک در خط‌های جدا: نتیجه همه ادغام می‌شود
+        val lines = trimmed.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        if (lines.size > 1) {
+            val merged = LinkedHashSet<String>()
+            var firstError: Throwable? = null
+            for (line in lines) {
+                try {
+                    merged.addAll(extractAllLinksWithCache(context, line))
+                } catch (e: Throwable) {
+                    if (firstError == null) firstError = e
+                }
+            }
+            if (merged.isEmpty() && firstError != null) throw firstError
+            return merged.toList()
+        }
+
         if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://")) {
             return extractAllLinks(trimmed)
         }
 
         // اگر ورودی URL است، ابتدا کش را چک کن
-        if (context != null && SubscriptionCache.isFresh(context)) {
+        if (context != null && SubscriptionCache.isFreshUrl(context, trimmed)) {
             val cached = SubscriptionCache.loadForUrl(context, trimmed)
             if (cached.isNotEmpty()) {
                 return cached

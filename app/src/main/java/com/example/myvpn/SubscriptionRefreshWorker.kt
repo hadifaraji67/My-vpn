@@ -12,13 +12,18 @@ class SubscriptionRefreshWorker(context: Context, params: WorkerParameters) : Wo
             .getString("saved_link", "")
             ?.trim()
             ?: ""
-        if (!raw.startsWith("http://") && !raw.startsWith("https://")) return Result.success()
-        return try {
-            val links = ConfigBuilder.extractAllLinks(raw)
-            if (links.isNotEmpty()) SubscriptionCache.save(applicationContext, raw, links)
-            Result.success()
-        } catch (_: Throwable) {
-            Result.retry()
+        val urls = raw.lines().map { it.trim() }
+            .filter { it.startsWith("http://") || it.startsWith("https://") }
+        if (urls.isEmpty()) return Result.success()
+        var anyFailed = false
+        for (url in urls) {
+            try {
+                val links = ConfigBuilder.extractAllLinks(url)
+                if (links.isNotEmpty()) SubscriptionCache.save(applicationContext, url, links)
+            } catch (_: Throwable) {
+                anyFailed = true
+            }
         }
+        return if (anyFailed) Result.retry() else Result.success()
     }
 }

@@ -440,7 +440,8 @@ class MyVpnService : VpnService() {
                     return
                 }
 
-                val links = ConfigBuilder.extractAllLinks(input)
+                // از کش استفاده می‌شود تا failover به دسترسی شبکه به سرور اشتراک وابسته نباشد
+                val links = ConfigBuilder.extractAllLinksWithCache(this, input)
                 if (links.size <= 1) {
                     notifyStatus(false, "اتصال قطع شد - نود دیگری وجود ندارد")
                     return

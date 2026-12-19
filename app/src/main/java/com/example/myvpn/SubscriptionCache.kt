@@ -9,13 +9,34 @@ object SubscriptionCache {
     private const val KEY_TIME = "last_fetch_time"
     private const val FRESH_MS = 6 * 60 * 60 * 1000L
 
+    private fun urlKey(url: String): String = Integer.toHexString(url.hashCode())
+
     fun save(context: Context, url: String, links: List<String>) {
         if (links.isEmpty()) return
+        val now = System.currentTimeMillis()
+        val joined = links.joinToString("\n")
+        val k = urlKey(url)
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putString(KEY_LINKS, links.joinToString("\n"))
+            .putString(KEY_LINKS, joined)
             .putString(KEY_URL, url)
-            .putLong(KEY_TIME, System.currentTimeMillis())
+            .putLong(KEY_TIME, now)
+            .putString("links_$k", joined)
+            .putLong("time_$k", now)
             .apply()
+    }
+
+    // کش مخصوص یک آدرس اشتراک (برای چند اشتراک هم‌زمان)
+    fun loadByUrl(context: Context, url: String): List<String> {
+        val joined = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString("links_${urlKey(url)}", "") ?: ""
+        if (joined.isBlank()) return emptyList()
+        return joined.lines().map { it.trim() }.filter { it.isNotEmpty() }
+    }
+
+    fun isFreshUrl(context: Context, url: String): Boolean {
+        val t = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getLong("time_${urlKey(url)}", 0L)
+        return t > 0 && (System.currentTimeMillis() - t) < FRESH_MS
     }
 
     fun load(context: Context): List<String> {
@@ -26,6 +47,8 @@ object SubscriptionCache {
     }
 
     fun loadForUrl(context: Context, url: String): List<String> {
+        val perUrl = loadByUrl(context, url)
+        if (perUrl.isNotEmpty()) return perUrl
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val lastUrl = prefs.getString(KEY_URL, "") ?: ""
         if (lastUrl != url) return emptyList()

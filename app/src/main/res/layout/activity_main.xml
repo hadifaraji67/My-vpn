@@ -465,7 +465,7 @@
                                         android:layout_marginTop="8dp"
                                         android:background="@android:drawable/edit_text"
                                         android:gravity="top|start"
-                                        android:hint="vless:// یا vmess:// یا trojan:// یا ss:// یا https://..."
+                                        android:hint="vless:// یا vmess:// یا trojan:// یا ss:// یا https://... (چند اشتراک یا لینک را در خط‌های جدا بگذارید)"
                                         android:inputType="textUri|textMultiLine"
                                         android:layoutDirection="ltr"
                                         android:textDirection="ltr"

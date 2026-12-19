@@ -289,18 +289,31 @@ class MainActivity : AppCompatActivity() {
 
         subscriptionRefreshButton.setOnClickListener {
             val raw = linkInput.text.toString().trim()
-            if (!raw.startsWith("http://") && !raw.startsWith("https://")) {
+            val urls = raw.lines().map { it.trim() }
+                .filter { it.startsWith("http://") || it.startsWith("https://") }
+            if (urls.isEmpty()) {
                 Toast.makeText(this, "لینک اشتراک (http/https) نیست", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             subscriptionAgeText.text = "در حال بروزرسانی..."
             Thread {
                 try {
-                    val links = ConfigBuilder.extractAllLinks(raw)
-                    SubscriptionCache.save(this, raw, links)
+                    val all = LinkedHashSet<String>()
+                    var firstError: Throwable? = null
+                    for (url in urls) {
+                        try {
+                            val l = ConfigBuilder.extractAllLinks(url)
+                            if (l.isNotEmpty()) SubscriptionCache.save(this, url, l)
+                            all.addAll(l)
+                        } catch (e: Throwable) {
+                            if (firstError == null) firstError = e
+                        }
+                    }
+                    if (all.isEmpty() && firstError != null) throw firstError
+                    val links = all.toList()
                     runOnUiThread {
-                        subscriptionAgeText.text = "بروزرسانی شد: ${links.size} نود • ${SubscriptionCache.ageLabel(this)}"
-                        appendLog("[Subscription] Refreshed: ${links.size} nodes")
+                        subscriptionAgeText.text = "بروزرسانی شد: ${links.size} نود از ${urls.size} اشتراک • ${SubscriptionCache.ageLabel(this)}"
+                        appendLog("[Subscription] Refreshed: ${links.size} nodes from ${urls.size} subscription(s)")
                         lastPingResults = null
                     }
                 } catch (e: Throwable) {
