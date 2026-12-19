@@ -47,6 +47,7 @@ jobs:
       - name: Prepare signing keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
           if [ -n "$KEYSTORE_BASE64" ]; then
             echo "$KEYSTORE_BASE64" | base64 -d > app/myvpn.keystore
@@ -63,6 +64,8 @@ jobs:
               -dname "CN=MyVpn, OU=Dev, O=MyVpn, L=Tehran, S=Tehran, C=IR"
           fi
           ls -lh app/myvpn.keystore
+          echo "Signing certificate fingerprint (must stay the same across builds):"
+          keytool -list -v -keystore app/myvpn.keystore -storepass "${KEYSTORE_PASSWORD:-myvpn123}" 2>/dev/null | grep -E "Alias name|SHA256" || true
 
       - name: Download Xray core binary
         run: |

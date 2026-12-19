@@ -2,6 +2,8 @@ package com.example.myvpn
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -13,6 +15,7 @@ import java.net.HttpURLConnection
 import java.net.InetSocketAddress
 import java.net.Proxy
 import java.net.URL
+import java.security.MessageDigest
 
 data class UpdateInfo(
     val tagName: String,
@@ -271,4 +274,52 @@ object UpdateManager {
         context.startActivity(intent)
         return true
     }
+
+    // ---------- بررسی امضای APK قبل از نصب ----------
+    private fun certDigests(info: PackageInfo?): Set<String> {
+        if (info == null) return emptySet()
+        val sigs = if (Build.VERSION.SDK_INT >= 28) {
+            info.signingInfo?.apkContentsSigners
+        } else {
+            @Suppress("DEPRECATION")
+            info.signatures
+        } ?: return emptySet()
+        val md = MessageDigest.getInstance("SHA-256")
+        return sigs.map { sig ->
+            md.digest(sig.toByteArray()).joinToString("") { b -> "%02X".format(b) }
+        }.toSet()
+    }
+
+    private fun signingFlags(): Int =
+        if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES
+        else @Suppress("DEPRECATION") PackageManager.GET_SIGNATURES
+
+    fun installedCerts(context: Context): Set<String> {
+        val info = try {
+            context.packageManager.getPackageInfo(context.packageName, signingFlags())
+        } catch (_: Throwable) {
+            null
+        }
+        return certDigests(info)
+    }
+
+    fun apkCerts(context: Context, apk: File): Set<String> {
+        val info = try {
+            context.packageManager.getPackageArchiveInfo(apk.absolutePath, signingFlags())
+        } catch (_: Throwable) {
+            null
+        }
+        return certDigests(info)
+    }
+
+    // true = امضا یکی است، false = فرق دارد (اندروید نصب را رد می‌کند)، null = قابل تشخیص نبود
+    fun signaturesMatch(context: Context, apk: File): Boolean? {
+        val a = installedCerts(context)
+        val b = apkCerts(context, apk)
+        if (a.isEmpty() || b.isEmpty()) return null
+        return a == b
+    }
+
+    fun certShort(certs: Set<String>): String =
+        certs.firstOrNull()?.take(8) ?: "?"
 }

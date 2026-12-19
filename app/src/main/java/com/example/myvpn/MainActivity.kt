@@ -976,6 +976,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun attemptInstall(apk: File) {
+        if (UpdateManager.signaturesMatch(this, apk) == false) {
+            val installed = UpdateManager.certShort(UpdateManager.installedCerts(this))
+            val fresh = UpdateManager.certShort(UpdateManager.apkCerts(this, apk))
+            updateStatusText.text = "امضای نسخه جدید ($fresh) با نسخه نصب‌شده ($installed) فرق دارد و اندروید اجازه به‌روزرسانی نمی‌دهد. " +
+                "یک بار برنامه را حذف کنید و نسخه جدید را نصب کنید؛ از آن به بعد به‌روزرسانی‌ها کار می‌کنند."
+            appendLog("[Update] Signature mismatch: installed=$installed new=$fresh")
+            return
+        }
         if (!UpdateManager.canInstallPackages(this)) {
             pendingInstall = true
             updateStatusText.text = "برای نصب خودکار، اجازه «نصب برنامه‌های ناشناس» را به MyVPN بدهید..."
