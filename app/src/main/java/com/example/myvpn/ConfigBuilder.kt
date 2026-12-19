@@ -264,9 +264,7 @@ object ConfigBuilder {
             when (net) {
                 "ws" -> put("wsSettings", JSONObject().apply {
                     put("path", path.ifEmpty { "/" })
-                    put("headers", JSONObject().apply {
-                        put("Host", host.ifEmpty { sni })
-                    })
+                    put("host", host.ifEmpty { sni })
                 })
                 "grpc" -> put("grpcSettings", JSONObject().apply {
                     put("serviceName", serviceName.ifEmpty { path.trimStart('/') })

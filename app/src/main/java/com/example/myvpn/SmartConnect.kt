@@ -42,8 +42,11 @@ object SmartConnect {
         if (alive.isEmpty() || cancelled) return null
 
         val favs = NodeStore.favorites(context)
+        val lastGood = NodeStore.lastGoodNode(context)
+        // ترتیب تست: آخرین نود سالم، سپس علاقه‌مندی‌ها، سپس کم‌پینگ‌ترین‌ها
         val ordered = alive.sortedWith(
-            compareByDescending<NodePinger.Result> { favs.contains(NodeStore.key(it.address, it.port)) }
+            compareByDescending<NodePinger.Result> { NodeStore.key(it.address, it.port) == lastGood }
+                .thenByDescending { favs.contains(NodeStore.key(it.address, it.port)) }
                 .thenBy { it.pingMs ?: Long.MAX_VALUE }
         )
 
@@ -64,6 +67,7 @@ object SmartConnect {
             onProgress("اتصال هوشمند: تست نود $tested از $maxCandidates (${r.address})")
             val ip = testNode(context, parsed, onLog)
             if (ip != null) {
+                NodeStore.setLastGoodNode(context, NodeStore.key(parsed.address, parsed.port))
                 onLog("[Smart] نود سالم پیدا شد: ${parsed.address}:${parsed.port} • IP خروجی $ip")
                 return Found(parsed, ip)
             }

@@ -8,6 +8,7 @@ object NodeStore {
     private const val KEY_FAV = "favorites"
     private const val KEY_PINGS = "last_pings"
     private const val MAX_PINGS = 300
+    private const val KEY_LAST_GOOD = "last_good_node"
 
     fun key(address: String, port: Int): String = "$address:$port"
 
@@ -76,4 +77,13 @@ object NodeStore {
             null
         }
     }
+
+    // آخرین نودی که اتصال هوشمند برایش اینترنت واقعی تأیید کرد
+    fun setLastGoodNode(context: Context, key: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(KEY_LAST_GOOD, key).apply()
+    }
+
+    fun lastGoodNode(context: Context): String? =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_LAST_GOOD, null)
 }
