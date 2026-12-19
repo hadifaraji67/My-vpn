@@ -639,6 +639,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun toggleVpn() {
+        if (SmartConnect.running) {
+            SmartConnect.cancelled = true
+            appendLog("[Smart] لغو جستجوی نود...")
+            return
+        }
         if (VpnState.connected || XrayManager.isRunning) {
             stopVpnNow()
             return
@@ -653,7 +658,72 @@ class MainActivity : AppCompatActivity() {
             openDetailPage(pageSubscription, "اشتراک و انتخاب نود")
             return
         }
-        prepareAndStartVpn(rotate = false)
+        smartConnect(raw)
+    }
+
+    // اتصال هوشمند: نودهای اشتراک را تست واقعی می‌کند و فقط روی نود سالم وصل می‌شود.
+    // برای یک لینک تکی، همان روند عادی اجرا می‌شود.
+    private fun smartConnect(raw: String) {
+        VpnState.lastManualNodeSelectionAtMs = android.os.SystemClock.elapsedRealtime()
+        statusBadge.text = "در حال جستجو"
+        disconnectHintText.text = "اتصال هوشمند: در حال آماده‌سازی..."
+        appendLog("[Smart] شروع اتصال هوشمند")
+        SmartConnect.running = true
+        Thread {
+            try {
+                val links = ConfigBuilder.extractAllLinksWithCache(this, raw)
+                if (links.size <= 1) {
+                    SmartConnect.running = false
+                    runOnUiThread { prepareAndStartVpn(rotate = false) }
+                    return@Thread
+                }
+                val found = SmartConnect.find(
+                    this, raw, getCurrentProfileId(), 8,
+                    { msg -> runOnUiThread { disconnectHintText.text = msg } },
+                    { line -> runOnUiThread { appendLog(line) } }
+                )
+                if (found == null) {
+                    val wasCancelled = SmartConnect.cancelled
+                    runOnUiThread {
+                        setMainDisconnectedUi()
+                        nodeInfoText.text = if (wasCancelled) "جستجو لغو شد"
+                        else "هیچ نودی با اینترنت واقعی پیدا نشد"
+                        appendLog(
+                            if (wasCancelled) "[Smart] لغو شد"
+                            else "[Smart] نود سالمی پیدا نشد؛ اشتراک را بروزرسانی کنید یا بعداً دوباره تلاش کنید"
+                        )
+                    }
+                    return@Thread
+                }
+                val parsed = found.parsed
+                lastParsed = parsed
+                VpnState.currentInput = raw
+                VpnState.currentNodeIndex = parsed.nodeIndex - 1
+                VpnState.lastManualNodeSelectionAtMs = android.os.SystemClock.elapsedRealtime()
+                VpnState.currentFragmentProfile = getCurrentProfileId()
+                VpnState.totalNodes = parsed.totalNodes
+                VpnState.currentNodeInfo = "${parsed.protocol} • ${parsed.address}:${parsed.port}"
+                File(filesDir, "xray_config.json").writeText(parsed.configJson)
+
+                runOnUiThread {
+                    nodeInfoText.text = VpnState.currentNodeInfo
+                    nodeDetailText.text = "نود ${parsed.nodeIndex} از ${parsed.totalNodes} • ${parsed.protocol}\n${parsed.address}:${parsed.port}"
+                    pingResultText.text = "پینگ نود: -"
+                    appendLog("[Smart] اتصال به ${parsed.address}:${parsed.port}")
+                    val prepareIntent = VpnService.prepare(this)
+                    if (prepareIntent != null) vpnPermissionLauncher.launch(prepareIntent)
+                    else launchVpnService()
+                }
+            } catch (e: Throwable) {
+                runOnUiThread {
+                    setMainDisconnectedUi()
+                    nodeInfoText.text = "خطا: ${ErrorTranslator.translate(e.message)}"
+                    appendLog("[Smart] خطا: ${e.javaClass.simpleName}: ${e.message}")
+                }
+            } finally {
+                SmartConnect.running = false
+            }
+        }.start()
     }
 
     private fun stopVpnNow() {
