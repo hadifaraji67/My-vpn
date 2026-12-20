@@ -18,6 +18,9 @@ object SmartConnect {
 
     data class Found(val parsed: ParsedConfig, val exitIp: String)
 
+    private const val TOTAL_BUDGET_MS = 150_000L
+    private const val TEST_TIMEOUT_MS = 5000
+
     @Volatile var running: Boolean = false
     @Volatile var cancelled: Boolean = false
 
@@ -43,18 +46,36 @@ object SmartConnect {
 
         val favs = NodeStore.favorites(context)
         val lastGood = NodeStore.lastGoodNode(context)
-        // ترتیب تست: آخرین نود سالم، سپس علاقه‌مندی‌ها، سپس کم‌پینگ‌ترین‌ها
+        val failed = NodeStore.recentlyFailed(context)
+        val scores = HashMap<String, Double>()
+        fun tagOf(r: NodePinger.Result): String {
+            val link = sorted.getOrNull(r.linkIndex) ?: return "unknown"
+            val sec = Regex("[?&]security=([^&#]+)").find(link)?.groupValues?.get(1) ?: "none"
+            val type = Regex("[?&]type=([^&#]+)").find(link)?.groupValues?.get(1) ?: "tcp"
+            return "$sec|$type"
+        }
+        fun scoreOf(r: NodePinger.Result): Double =
+            scores.getOrPut(tagOf(r)) { NodeStore.profileScore(context, tagOf(r)) }
+        // ترتیب تست: آخرین نود سالم، علاقه‌مندی‌ها، نودهایی که اخیراً شکست نخورده‌اند،
+        // نوع نودی که بیشتر موفق بوده، و در آخر کم‌پینگ‌ترین‌ها
         val ordered = alive.sortedWith(
             compareByDescending<NodePinger.Result> { NodeStore.key(it.address, it.port) == lastGood }
                 .thenByDescending { favs.contains(NodeStore.key(it.address, it.port)) }
+                .thenBy { failed.contains(NodeStore.key(it.address, it.port)) }
+                .thenByDescending { scoreOf(it) }
                 .thenBy { it.pingMs ?: Long.MAX_VALUE }
         )
+        val deadline = System.currentTimeMillis() + TOTAL_BUDGET_MS
 
         val seen = HashSet<String>()
         var tested = 0
         for (r in ordered) {
             if (cancelled) return null
             if (tested >= maxCandidates) break
+            if (System.currentTimeMillis() > deadline) {
+                onLog("[Smart] زمان جستجو تمام شد")
+                break
+            }
             if (!seen.add(NodeStore.key(r.address, r.port))) continue
 
             val parsed = try {
@@ -66,6 +87,8 @@ object SmartConnect {
             tested++
             onProgress("اتصال هوشمند: تست نود $tested از $maxCandidates (${r.address})")
             val ip = testNode(context, parsed, onLog)
+            NodeStore.markSmartResult(context, NodeStore.key(parsed.address, parsed.port), ip != null)
+            NodeStore.recordProfile(context, tagOf(r), ip != null)
             if (ip != null) {
                 NodeStore.setLastGoodNode(context, NodeStore.key(parsed.address, parsed.port))
                 onLog("[Smart] نود سالم پیدا شد: ${parsed.address}:${parsed.port} • IP خروجی $ip")
@@ -98,7 +121,7 @@ object SmartConnect {
                 }
             }
             if (!ready) return null
-            val ip = ProxyTester.testThroughSocks(timeoutMs = 7000)
+            val ip = ProxyTester.testThroughSocks(timeoutMs = TEST_TIMEOUT_MS)
             return ip.takeIf { it.isNotBlank() }
         } catch (t: Throwable) {
             onLog("[Smart] ${parsed.address}:${parsed.port} خطا: ${t.javaClass.simpleName}: ${t.message}")

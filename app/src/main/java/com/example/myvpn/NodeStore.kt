@@ -9,6 +9,8 @@ object NodeStore {
     private const val KEY_PINGS = "last_pings"
     private const val MAX_PINGS = 300
     private const val KEY_LAST_GOOD = "last_good_node"
+    private const val KEY_FAILS = "smart_fails"
+    private const val FAIL_TTL_MS = 30L * 60L * 1000L
 
     fun key(address: String, port: Int): String = "$address:$port"
 
@@ -102,5 +104,56 @@ object NodeStore {
             }
         } catch (_: Throwable) {}
         return out
+    }
+
+    // ---------- حافظه نتیجه اتصال هوشمند ----------
+    // نودی که در تست واقعی شکست خورد تا ۳۰ دقیقه آخر تست می‌شود، تا تلاش بعدی نودهای تازه را امتحان کند
+    fun markSmartResult(context: Context, key: String, ok: Boolean) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val obj = try {
+            JSONObject(prefs.getString(KEY_FAILS, "{}") ?: "{}")
+        } catch (_: Throwable) {
+            JSONObject()
+        }
+        val now = System.currentTimeMillis()
+        val expired = ArrayList<String>()
+        val it = obj.keys()
+        while (it.hasNext()) {
+            val k = it.next()
+            if (now - obj.optLong(k, 0L) > FAIL_TTL_MS) expired.add(k)
+        }
+        for (k in expired) obj.remove(k)
+        if (ok) obj.remove(key) else obj.put(key, now)
+        prefs.edit().putString(KEY_FAILS, obj.toString()).apply()
+    }
+
+    fun recentlyFailed(context: Context): Set<String> {
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_FAILS, null) ?: return emptySet()
+        val out = HashSet<String>()
+        try {
+            val obj = JSONObject(raw)
+            val now = System.currentTimeMillis()
+            val it = obj.keys()
+            while (it.hasNext()) {
+                val k = it.next()
+                if (now - obj.optLong(k, 0L) <= FAIL_TTL_MS) out.add(k)
+            }
+        } catch (_: Throwable) {}
+        return out
+    }
+
+    // آمار موفقیت هر «نوع» نود (مثلاً reality|tcp یا tls|grpc) برای اولویت‌دهی در تلاش‌های بعدی
+    fun recordProfile(context: Context, tag: String, ok: Boolean) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val name = if (ok) "pok_$tag" else "pfail_$tag"
+        prefs.edit().putInt(name, prefs.getInt(name, 0) + 1).apply()
+    }
+
+    fun profileScore(context: Context, tag: String): Double {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val ok = prefs.getInt("pok_$tag", 0)
+        val fail = prefs.getInt("pfail_$tag", 0)
+        return (ok + 1.0) / (ok + fail + 2.0)
     }
 }

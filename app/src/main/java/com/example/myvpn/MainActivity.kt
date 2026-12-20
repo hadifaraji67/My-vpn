@@ -712,7 +712,7 @@ class MainActivity : AppCompatActivity() {
                     return@Thread
                 }
                 val found = SmartConnect.find(
-                    this, raw, getCurrentProfileId(), 8,
+                    this, raw, getCurrentProfileId(), 20,
                     { msg -> runOnUiThread { disconnectHintText.text = msg } },
                     { line -> runOnUiThread { appendLog(line) } }
                 )
