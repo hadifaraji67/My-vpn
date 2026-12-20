@@ -11,6 +11,8 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      HAS_KEYSTORE_SECRET: ${{ secrets.KEYSTORE_BASE64 != '' }}
 
     steps:
       - name: Checkout
@@ -44,7 +46,17 @@ jobs:
           yes | sdkmanager --licenses > /dev/null 2>&1 || true
           sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0" "ndk;26.1.10909125" > /dev/null 2>&1 || true
 
+      # اگر نه Secret و نه فایل کلید در مخزن باشد، کلیدی که قبلاً ساخته شده از کش برمی‌گردد
+      # تا هر بیلد با کلید جدید امضا نشود (در غیر این صورت بروزرسانی روی نسخه قبلی نصب نمی‌شود).
+      - name: Restore cached keystore (fallback)
+        if: env.HAS_KEYSTORE_SECRET != 'true' && hashFiles('app/myvpn.keystore') == ''
+        uses: actions/cache/restore@v4
+        with:
+          path: app/myvpn.keystore
+          key: myvpn-signing-keystore-v1
+
       - name: Prepare signing keystore
+        id: keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -55,7 +67,8 @@ jobs:
           elif [ -f app/myvpn.keystore ]; then
             echo "Using keystore from repository"
           else
-            echo "::warning::No keystore found; generating a NEW one. APKs signed with it cannot update older installs."
+            echo "::warning::No keystore found; generating a NEW one and caching it for later builds. APKs signed with it cannot update installs signed with another key."
+            echo "generated=true" >> "$GITHUB_OUTPUT"
             keytool -genkeypair -v \
               -keystore app/myvpn.keystore \
               -alias myvpn \
@@ -66,6 +79,13 @@ jobs:
           ls -lh app/myvpn.keystore
           echo "Signing certificate fingerprint (must stay the same across builds):"
           keytool -list -v -keystore app/myvpn.keystore -storepass "${KEYSTORE_PASSWORD:-myvpn123}" 2>/dev/null | grep -E "Alias name|SHA256" || true
+
+      - name: Save generated keystore to cache
+        if: steps.keystore.outputs.generated == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: app/myvpn.keystore
+          key: myvpn-signing-keystore-v1
 
       - name: Download Xray core binary
         run: |
