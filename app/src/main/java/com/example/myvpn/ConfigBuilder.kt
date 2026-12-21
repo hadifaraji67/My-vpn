@@ -629,6 +629,8 @@ object ConfigBuilder {
                         put("1.1.1.1/32")
                         put("8.8.8.8/32")
                     })
+                    // فقط DNS ساده؛ DoH/DoT به این IPها از پروکسی می‌گذرد
+                    put("port", "53")
                     put("outboundTag", "direct")
                 })
                 // IPهای داخلی و خصوصی مستقیم

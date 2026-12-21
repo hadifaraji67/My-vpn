@@ -51,6 +51,8 @@ class MyVpnService : VpnService() {
     @Volatile private var netSeen = false
     @Volatile private var lastDefaultNetworkHandle: Long? = null
     @Volatile private var networkRestartInProgress = false
+    @Volatile private var hevMonitorRunning = false
+    private var hevLogFile: File? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
@@ -241,6 +243,9 @@ class MyVpnService : VpnService() {
             tunPfd = pfd
             log("[VPN] TUN established, fd=${pfd.fd}")
 
+            val hevLog = File(filesDir, "hev.log")
+            try { hevLog.delete() } catch (_: Throwable) {}
+            hevLogFile = hevLog
             val yamlFile = File(filesDir, "hev_config.yaml")
             yamlFile.writeText(
                 """
@@ -254,8 +259,8 @@ class MyVpnService : VpnService() {
                   task-stack-size: 20480
                   connect-timeout: 5000
                   read-write-timeout: 60000
-                  log-file: off
-                  log-level: warn
+                  log-file: ${hevLog.absolutePath}
+                  log-level: info
                 """.trimIndent()
             )
 
@@ -302,6 +307,7 @@ class MyVpnService : VpnService() {
             notifyStatus(true, "متصل ✅")
             log("[VPN] Hev native thread is running")
             startWatchdog()
+            startHevMonitor()
             registerNetworkCallback()
             Thread {
                 try { Thread.sleep(3000) } catch (_: InterruptedException) {}
@@ -603,10 +609,79 @@ class MyVpnService : VpnService() {
         }
     }
 
+    // لاگ Hev را می‌خواند و می‌گوید ترافیک واقعاً از تونل به Hev می‌رسد یا نه (برای عیب‌یابی)
+    private fun startHevMonitor() {
+        val logFile = hevLogFile ?: return
+        hevMonitorRunning = true
+        Thread {
+            var pos = 0L
+            var totalTcp = 0
+            var totalUdp = 0
+            var ticks = 0
+            while (hevMonitorRunning) {
+                try {
+                    Thread.sleep(10_000)
+                } catch (_: InterruptedException) {
+                    break
+                }
+                ticks++
+                try {
+                    if (!logFile.exists()) {
+                        if (ticks == 2) log("[Hev] فایل لاگ ساخته نشده است")
+                        continue
+                    }
+                    val len = logFile.length()
+                    if (len < pos) pos = 0L
+                    val toRead = minOf(len - pos, 65536L).toInt()
+                    if (toRead <= 0) {
+                        if (ticks == 2 && totalTcp + totalUdp == 0) {
+                            log("[Hev] تا اینجا هیچ ترافیکی از تونل به Hev نرسیده است")
+                        }
+                        continue
+                    }
+                    val buf = ByteArray(toRead)
+                    java.io.RandomAccessFile(logFile, "r").use { raf ->
+                        raf.seek(len - toRead)
+                        raf.readFully(buf)
+                    }
+                    pos = len
+                    var tcp = 0
+                    var udp = 0
+                    var shown = 0
+                    for (line in String(buf, Charsets.UTF_8).lines()) {
+                        if (line.contains("socks5 client tcp ->")) {
+                            tcp++
+                        } else if (line.contains("socks5 client udp construct")) {
+                            udp++
+                        }
+                        if ((line.contains("[E]") || line.contains("[W]")) && shown < 6) {
+                            log("[Hev] " + line.substringAfter("] ", line).take(150))
+                            shown++
+                        }
+                    }
+                    totalTcp += tcp
+                    totalUdp += udp
+                    if (tcp + udp > 0) {
+                        log("[Hev] جلسه جدید: TCP +$tcp، UDP +$udp (مجموع $totalTcp / $totalUdp)")
+                    } else if (ticks == 2 && totalTcp + totalUdp == 0) {
+                        log("[Hev] تا اینجا هیچ ترافیکی از تونل به Hev نرسیده است")
+                    }
+                    if (len > 3_000_000L) {
+                        try {
+                            java.io.RandomAccessFile(logFile, "rw").use { it.setLength(0) }
+                            pos = 0L
+                        } catch (_: Throwable) {}
+                    }
+                } catch (_: Throwable) {}
+            }
+        }.apply { isDaemon = true; start() }
+    }
+
     private fun stopVpn() {
         synchronized(failoverLock) {
             log("[VPN] Stopping VPN...")
             unregisterNetworkCallback()
+            hevMonitorRunning = false
             stopWatchdog()
             try { tunPfd?.close() } catch (_: Throwable) {}
             tunPfd = null
