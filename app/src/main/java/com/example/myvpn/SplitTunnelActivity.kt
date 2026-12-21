@@ -3,6 +3,9 @@ package com.example.myvpn
 import android.content.Intent
 import android.content.SharedPreferences
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.widget.Button
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.LayoutInflater
@@ -17,6 +20,7 @@ import android.widget.ListView
 import android.widget.RadioGroup
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import java.util.Locale
 
 class SplitTunnelActivity : AppCompatActivity() {
@@ -32,6 +36,8 @@ class SplitTunnelActivity : AppCompatActivity() {
     private lateinit var countText: TextView
     private lateinit var listView: ListView
     private var query = ""
+    private lateinit var applyButton: Button
+    private lateinit var vpnStateText: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -72,8 +78,49 @@ class SplitTunnelActivity : AppCompatActivity() {
             }
         })
 
+        applyButton = findViewById(R.id.splitApplyButton)
+        vpnStateText = findViewById(R.id.splitVpnStateText)
+        applyButton.setOnClickListener { restartVpn() }
+        findViewById<Button>(R.id.splitClearButton).setOnClickListener {
+            selected.clear()
+            prefs.edit().putStringSet(KEY_APPS, HashSet(selected)).apply()
+            adapter.notifyDataSetChanged()
+            updateTexts()
+        }
+
         updateTexts()
+        refreshVpnState()
         loadApps()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshVpnState()
+    }
+
+    // تغییرات فقط هنگام ساخت تونل اعمال می‌شود؛ اگر VPN روشن است باید دوباره وصل شود
+    private fun refreshVpnState() {
+        if (VpnState.connected) {
+            applyButton.visibility = View.VISIBLE
+            vpnStateText.text = "VPN الان روشن است؛ تغییرات تا اتصال مجدد اعمال نمی‌شوند."
+        } else {
+            applyButton.visibility = View.GONE
+            vpnStateText.text = ""
+        }
+    }
+
+    private fun restartVpn() {
+        vpnStateText.text = "در حال اتصال مجدد با تنظیمات جدید..."
+        applyButton.isEnabled = false
+        startService(Intent(this, MyVpnService::class.java).apply { action = MyVpnService.ACTION_STOP })
+        Handler(Looper.getMainLooper()).postDelayed({
+            ContextCompat.startForegroundService(
+                this,
+                Intent(this, MyVpnService::class.java).apply { action = MyVpnService.ACTION_START }
+            )
+            applyButton.isEnabled = true
+            vpnStateText.text = "اتصال مجدد شروع شد؛ چند ثانیه صبر کنید."
+        }, 2000)
     }
 
     private fun loadApps() {
@@ -104,14 +151,19 @@ class SplitTunnelActivity : AppCompatActivity() {
 
     private fun applyFilter() {
         shownApps.clear()
+        val matched = ArrayList<AppItem>()
         for (a in allApps) {
             if (query.isEmpty() ||
                 a.label.lowercase(Locale.ROOT).contains(query) ||
                 a.pkg.lowercase(Locale.ROOT).contains(query)
             ) {
-                shownApps.add(a)
+                matched.add(a)
             }
         }
+        // برنامه‌های انتخاب‌شده بالا می‌آیند (فقط هنگام بارگذاری/جستجو، نه هنگام تیک زدن)
+        matched.sortWith(compareByDescending<AppItem> { selected.contains(it.pkg) }
+            .thenBy { it.label.lowercase(Locale.ROOT) })
+        shownApps.addAll(matched)
         adapter.notifyDataSetChanged()
     }
 

@@ -56,6 +56,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var nodeInfoText: TextView
     private lateinit var downloadSpeedText: TextView
     private lateinit var uploadSpeedText: TextView
+    private lateinit var downloadTotalText: TextView
+    private lateinit var uploadTotalText: TextView
+    private var baseRxBytes: Long = 0L
+    private var baseTxBytes: Long = 0L
+    private var searchAnimator: android.animation.ValueAnimator? = null
     private lateinit var powerButton: ImageButton
     private lateinit var serverBar: View
 
@@ -87,6 +92,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var linkInput: EditText
     private lateinit var fragmentProfileGroup: MaterialButtonToggleGroup
     private lateinit var autoFailoverCheck: CheckBox
+    private lateinit var smartConnectCheck: CheckBox
     private lateinit var subscriptionRefreshButton: Button
     private lateinit var subscriptionAgeText: TextView
 
@@ -132,14 +138,27 @@ class MainActivity : AppCompatActivity() {
 
     private val prefs by lazy { getSharedPreferences("myvpn_ui_prefs", Context.MODE_PRIVATE) }
 
-    private val nodesLauncher = registerForActivityResult(
+    private val hubLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         if (result.resultCode == RESULT_OK) {
-            val idx = result.data?.getIntExtra(NodesActivity.EXTRA_INDEX, -1) ?: -1
-            var raw = linkInput.text.toString().trim()
-            if (raw.isEmpty()) raw = prefs.getString("saved_link", "")?.trim() ?: ""
-            if (idx >= 0 && raw.isNotEmpty()) connectToNodeIndex(raw, idx)
+            val action = result.data?.getStringExtra(HubActivity.EXTRA_ACTION)
+            val raw = prefs.getString("saved_link", "")?.trim() ?: ""
+            if (raw.isEmpty()) return@registerForActivityResult
+            when (action) {
+                HubActivity.ACTION_NODE -> {
+                    val idx = result.data?.getIntExtra(HubActivity.EXTRA_INDEX, -1) ?: -1
+                    if (idx >= 0) connectToNodeIndex(raw, idx)
+                }
+                HubActivity.ACTION_SMART -> {
+                    if (VpnState.connected || XrayManager.isRunning) {
+                        stopVpnNow()
+                        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ smartConnect(raw) }, 1500)
+                    } else {
+                        smartConnect(raw)
+                    }
+                }
+            }
         }
     }
 
@@ -171,6 +190,9 @@ class MainActivity : AppCompatActivity() {
         nodeInfoText = findViewById(R.id.nodeInfoText)
         downloadSpeedText = findViewById(R.id.downloadSpeedText)
         uploadSpeedText = findViewById(R.id.uploadSpeedText)
+        downloadTotalText = findViewById(R.id.downloadTotalText)
+        uploadTotalText = findViewById(R.id.uploadTotalText)
+        showIdleTotals()
         powerButton = findViewById(R.id.powerButton)
         serverBar = findViewById(R.id.serverBar)
 
@@ -202,6 +224,11 @@ class MainActivity : AppCompatActivity() {
         linkInput = findViewById(R.id.linkInput)
         fragmentProfileGroup = findViewById(R.id.fragmentProfileGroup)
         autoFailoverCheck = findViewById(R.id.autoFailoverCheck)
+        smartConnectCheck = findViewById(R.id.smartConnectCheck)
+        smartConnectCheck.isChecked = prefs.getBoolean("smart_connect", true)
+        smartConnectCheck.setOnCheckedChangeListener { _, isChecked ->
+            prefs.edit().putBoolean("smart_connect", isChecked).apply()
+        }
         subscriptionRefreshButton = findViewById(R.id.subscriptionRefreshButton)
         subscriptionAgeText = findViewById(R.id.subscriptionAgeText)
 
@@ -347,7 +374,7 @@ class MainActivity : AppCompatActivity() {
         detailBackButton.setOnClickListener { detailOverlay.visibility = View.GONE }
 
         menuSubscription.setOnClickListener { openDetailPage(pageSubscription, "اشتراک و انتخاب نود") }
-        menuConnection.setOnClickListener { openDetailPage(pageConnection, "تنظیمات اتصال") }
+        menuConnection.setOnClickListener { openDetailPage(pageConnection, "تنظیمات") }
         menuTest.setOnClickListener { openDetailPage(pageTest, "تست اتصال و پینگ") }
         menuCore.setOnClickListener { openDetailPage(pageCore, "کنترل هسته Xray") }
         menuLog.setOnClickListener { openDetailPage(pageLog, "لاگ زنده هسته") }
@@ -359,7 +386,7 @@ class MainActivity : AppCompatActivity() {
         }
         menuNodes.setOnClickListener {
             drawerLayout.closeDrawer(GravityCompat.END)
-            nodesLauncher.launch(Intent(this, NodesActivity::class.java))
+            hubLauncher.launch(Intent(this, HubActivity::class.java))
         }
         menuSplit.setOnClickListener {
             drawerLayout.closeDrawer(GravityCompat.END)
@@ -692,14 +719,14 @@ class MainActivity : AppCompatActivity() {
             openDetailPage(pageSubscription, "اشتراک و انتخاب نود")
             return
         }
-        smartConnect(raw)
+        if (prefs.getBoolean("smart_connect", true)) smartConnect(raw) else prepareAndStartVpn(rotate = false)
     }
 
     // اتصال هوشمند: نودهای اشتراک را تست واقعی می‌کند و فقط روی نود سالم وصل می‌شود.
     // برای یک لینک تکی، همان روند عادی اجرا می‌شود.
     private fun smartConnect(raw: String) {
         VpnState.lastManualNodeSelectionAtMs = android.os.SystemClock.elapsedRealtime()
-        statusBadge.text = "در حال جستجو"
+        setMainSearchingUi()
         disconnectHintText.text = "اتصال هوشمند: در حال آماده‌سازی..."
         appendLog("[Smart] شروع اتصال هوشمند")
         SmartConnect.running = true
@@ -784,6 +811,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setMainConnectedUi() {
+        stopSearchAnimation()
         findViewById<View>(R.id.powerRing)?.setBackgroundResource(R.drawable.bg_power_outer_on)
         powerButton.setBackgroundResource(R.drawable.bg_power_inner_on)
         powerButton.imageTintList = ColorStateList.valueOf(c(R.color.power_icon_on))
@@ -793,6 +821,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setMainDisconnectedUi() {
+        stopSearchAnimation()
         findViewById<View>(R.id.powerRing)?.setBackgroundResource(R.drawable.bg_power_outer)
         powerButton.setBackgroundResource(R.drawable.bg_power_inner)
         powerButton.imageTintList = ColorStateList.valueOf(c(R.color.power_icon_off))
@@ -801,11 +830,29 @@ class MainActivity : AppCompatActivity() {
         disconnectHintText.text = "برای اتصال لمس کنید"
     }
 
+    private fun uidRx(): Long {
+        val v = TrafficStats.getUidRxBytes(android.os.Process.myUid())
+        return if (v >= 0L) v else TrafficStats.getTotalRxBytes().coerceAtLeast(0L)
+    }
+
+    private fun uidTx(): Long {
+        val v = TrafficStats.getUidTxBytes(android.os.Process.myUid())
+        return if (v >= 0L) v else TrafficStats.getTotalTxBytes().coerceAtLeast(0L)
+    }
+
+    private fun showIdleTotals() {
+        val today = TrafficLog.today(this)
+        downloadTotalText.text = "جلسه: 0 B\nامروز: ${TrafficLog.format(today.first)}"
+        uploadTotalText.text = "جلسه: 0 B\nامروز: ${TrafficLog.format(today.second)}"
+    }
+
     private fun startConnectionTimer() {
         if (connectedAtMs == 0L) {
             connectedAtMs = System.currentTimeMillis()
-            lastRxBytes = TrafficStats.getTotalRxBytes().coerceAtLeast(0L)
-            lastTxBytes = TrafficStats.getTotalTxBytes().coerceAtLeast(0L)
+            baseRxBytes = uidRx()
+            baseTxBytes = uidTx()
+            lastRxBytes = baseRxBytes
+            lastTxBytes = baseTxBytes
             lastStatsTimeMs = System.currentTimeMillis()
             handler.removeCallbacks(timerRunnable)
             handler.post(timerRunnable)
@@ -818,22 +865,71 @@ class MainActivity : AppCompatActivity() {
         connectionTimeText.text = "00:00:00"
         downloadSpeedText.text = "0.00 MB/s"
         uploadSpeedText.text = "0.00 MB/s"
+        showIdleTotals()
     }
 
+    // ترافیک خود برنامه (Xray) = ترافیک واقعی عبوری از پروکسی؛ شمارنده کل دستگاه دوبار حساب می‌کرد (tun و شبکه اصلی)
     private fun updateTrafficSpeeds() {
         val now = System.currentTimeMillis()
-        val rx = TrafficStats.getTotalRxBytes().coerceAtLeast(0L)
-        val tx = TrafficStats.getTotalTxBytes().coerceAtLeast(0L)
+        val rx = uidRx()
+        val tx = uidTx()
         val dt = (now - lastStatsTimeMs).coerceAtLeast(1) / 1000.0
+        val dRx = (rx - lastRxBytes).coerceAtLeast(0L)
+        val dTx = (tx - lastTxBytes).coerceAtLeast(0L)
         if (lastStatsTimeMs > 0 && dt > 0) {
-            val downMb = ((rx - lastRxBytes).coerceAtLeast(0L) / 1048576.0) / dt
-            val upMb = ((tx - lastTxBytes).coerceAtLeast(0L) / 1048576.0) / dt
+            val downMb = (dRx / 1048576.0) / dt
+            val upMb = (dTx / 1048576.0) / dt
             downloadSpeedText.text = String.format(Locale.US, "%.2f MB/s", downMb)
             uploadSpeedText.text = String.format(Locale.US, "%.2f MB/s", upMb)
         }
+        TrafficLog.add(this, dRx, dTx)
+        val today = TrafficLog.today(this)
+        downloadTotalText.text = "جلسه: ${TrafficLog.format((rx - baseRxBytes).coerceAtLeast(0L))}\nامروز: ${TrafficLog.format(today.first)}"
+        uploadTotalText.text = "جلسه: ${TrafficLog.format((tx - baseTxBytes).coerceAtLeast(0L))}\nامروز: ${TrafficLog.format(today.second)}"
         lastRxBytes = rx
         lastTxBytes = tx
         lastStatsTimeMs = now
+    }
+
+    // ---------- حالت گرافیکی «در حال جستجو» (اتصال هوشمند) ----------
+    private fun startSearchAnimation() {
+        stopSearchAnimation()
+        val ring = findViewById<View>(R.id.powerRing) ?: return
+        findViewById<View>(R.id.searchSpinner)?.visibility = View.VISIBLE
+        val va = android.animation.ValueAnimator.ofFloat(0f, 1f)
+        va.duration = 1100
+        va.repeatCount = android.animation.ValueAnimator.INFINITE
+        va.repeatMode = android.animation.ValueAnimator.REVERSE
+        va.interpolator = android.view.animation.AccelerateDecelerateInterpolator()
+        va.addUpdateListener { a ->
+            val f = a.animatedValue as Float
+            val sc = 1f + 0.07f * f
+            ring.scaleX = sc
+            ring.scaleY = sc
+            ring.alpha = 1f - 0.25f * f
+        }
+        searchAnimator = va
+        va.start()
+    }
+
+    private fun stopSearchAnimation() {
+        searchAnimator?.cancel()
+        searchAnimator = null
+        findViewById<View>(R.id.searchSpinner)?.visibility = View.GONE
+        findViewById<View>(R.id.powerRing)?.let {
+            it.scaleX = 1f
+            it.scaleY = 1f
+            it.alpha = 1f
+        }
+    }
+
+    private fun setMainSearchingUi() {
+        findViewById<View>(R.id.powerRing)?.setBackgroundResource(R.drawable.bg_power_outer_search)
+        powerButton.setBackgroundResource(R.drawable.bg_power_inner_search)
+        powerButton.imageTintList = ColorStateList.valueOf(c(R.color.power_icon_on))
+        statusBadge.text = "در حال جستجو"
+        statusDot.background?.mutate()?.setTint(c(R.color.dot_search))
+        startSearchAnimation()
     }
 
     private fun pingSelectedNode() {
@@ -1019,6 +1115,9 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        val latestLink = prefs.getString("saved_link", "") ?: ""
+        if (latestLink != linkInput.text.toString()) linkInput.setText(latestLink)
+        updateSubscriptionAge()
         if (pendingInstall) {
             val apk = downloadedApk
             if (apk != null && apk.exists() && UpdateManager.canInstallPackages(this)) {

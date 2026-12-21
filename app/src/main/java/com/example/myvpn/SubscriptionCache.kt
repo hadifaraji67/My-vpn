@@ -73,4 +73,7 @@ object SubscriptionCache {
             else -> "${mins / 60} ساعت پیش"
         }
     }
+
+    fun lastFetchTimeForUrl(context: Context, url: String): Long =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong("time_${urlKey(url)}", 0L)
 }

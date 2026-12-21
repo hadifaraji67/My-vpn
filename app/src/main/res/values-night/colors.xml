@@ -38,4 +38,10 @@
     <color name="inner_on_stroke">#6EE7B7</color>
     <color name="power_icon_off">#93A4BF</color>
     <color name="power_icon_on">#FFFFFF</color>
+    <color name="ring_search_fill">#3A2A0C</color>
+    <color name="ring_search_stroke">#8A5E12</color>
+    <color name="inner_search_start">#FBBF24</color>
+    <color name="inner_search_end">#D97706</color>
+    <color name="inner_search_stroke">#FCD34D</color>
+    <color name="dot_search">#FBBF24</color>
 </resources>
