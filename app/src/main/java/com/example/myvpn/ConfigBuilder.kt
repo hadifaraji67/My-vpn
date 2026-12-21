@@ -615,6 +615,17 @@ object ConfigBuilder {
                     put("port", "53")
                     put("outboundTag", "dns-out")
                 })
+                // VLESS با flow=xtls-rprx-vision ترافیک UDP/443 (QUIC) را رد می‌کند؛ بلاک مستقیم باعث
+                // می‌شود برنامه‌ها سریع به TCP برگردند. برای بقیه نودها QUIC از پروکسی عبور می‌کند.
+                if (proxySettings.toString().contains("xtls-rprx-vision")) {
+                    put(JSONObject().apply {
+                        put("type", "field")
+                        put("inboundTag", JSONArray().apply { put("socks-in") })
+                        put("network", "udp")
+                        put("port", "443")
+                        put("outboundTag", "block")
+                    })
+                }
                 // جلوگیری از نشت IPv6 (بلاک کامل)
                 put(JSONObject().apply {
                     put("type", "field")
