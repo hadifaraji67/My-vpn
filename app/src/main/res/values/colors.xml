@@ -40,8 +40,16 @@
     <color name="power_icon_on">#FFFFFF</color>
     <color name="ring_search_fill">#FDEFD2</color>
     <color name="ring_search_stroke">#F8D48A</color>
-    <color name="inner_search_start">#FBBF24</color>
-    <color name="inner_search_end">#D97706</color>
+    <color name="inner_search_start">#E4BBCD</color>
+    <color name="inner_search_end">#DDA27C</color>
     <color name="inner_search_stroke">#FCD34D</color>
     <color name="dot_search">#F59E0B</color>
+    <color name="ring_track">#D4E0C2</color>
+    <color name="ring_tick">#A4B496</color>
+    <color name="ring_tick_on">#6E9B3F</color>
+    <color name="ring_green_a">#A9D262</color>
+    <color name="ring_green_b">#6EA33C</color>
+    <color name="ring_orange">#E6B07A</color>
+    <color name="ring_pink">#C897AE</color>
+    <color name="ring_sage">#B7C9A2</color>
 </resources>

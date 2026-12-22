@@ -146,6 +146,11 @@
                 android:layout_weight="1"
                 android:gravity="center">
 
+                <com.example.myvpn.PowerRingView
+                    android:id="@+id/powerRingView"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent" />
+
                 <FrameLayout
                     android:id="@+id/powerRing"
                     android:layout_width="230dp"
@@ -165,14 +170,6 @@
                         android:src="@drawable/ic_power" />
                 </FrameLayout>
 
-                <ProgressBar
-                    android:id="@+id/searchSpinner"
-                    android:layout_width="250dp"
-                    android:layout_height="250dp"
-                    android:layout_gravity="center"
-                    android:indeterminate="true"
-                    android:indeterminateTint="@color/primary"
-                    android:visibility="gone" />
             </FrameLayout>
 
             <LinearLayout

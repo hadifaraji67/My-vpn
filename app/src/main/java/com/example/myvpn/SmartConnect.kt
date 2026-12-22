@@ -34,9 +34,11 @@ object SmartConnect {
         fragmentProfile: String,
         maxCandidates: Int,
         onProgress: (String) -> Unit,
-        onLog: (String) -> Unit
+        onLog: (String) -> Unit,
+        onPercent: (Int) -> Unit = {}
     ): Found? {
         cancelled = false
+        onPercent(3)
         val links = ConfigBuilder.extractAllLinksWithCache(context, raw)
         if (links.isEmpty()) return null
         val sorted = ConfigBuilder.sortLinks(links)
@@ -44,6 +46,7 @@ object SmartConnect {
         onProgress("اتصال هوشمند: پینگ ${sorted.size} نود...")
         val pings = NodePinger.pingAll(sorted, 2500)
         NodeStore.savePings(context, pings)
+        onPercent(14)
         val alive = pings.filter { it.success }
         onLog("[Smart] ${alive.size}/${pings.size} نود پورت باز دارند")
         if (alive.isEmpty() || cancelled) return null
@@ -91,6 +94,7 @@ object SmartConnect {
                 continue
             }
             tested++
+            onPercent(14 + (66 * tested / maxCandidates).coerceAtMost(66))
             onProgress("اتصال هوشمند: تست نود $tested از $maxCandidates (${r.address})")
             val res = testNode(context, parsed, onLog)
             NodeStore.markSmartResult(context, NodeStore.key(parsed.address, parsed.port), res != null)
@@ -109,6 +113,7 @@ object SmartConnect {
         }
         val chosen = best
         if (chosen != null) {
+            onPercent(86)
             NodeStore.setLastGoodNode(context, NodeStore.key(chosen.parsed.address, chosen.parsed.port))
             if (healthy > 1) onLog("[Smart] سریع‌ترین بین $healthy نود سالم انتخاب شد")
         }

@@ -60,7 +60,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var uploadTotalText: TextView
     private var baseRxBytes: Long = 0L
     private var baseTxBytes: Long = 0L
-    private var searchAnimator: android.animation.ValueAnimator? = null
+    private lateinit var powerRingView: PowerRingView
     private lateinit var powerButton: ImageButton
     private lateinit var serverBar: View
 
@@ -194,6 +194,8 @@ class MainActivity : AppCompatActivity() {
         uploadTotalText = findViewById(R.id.uploadTotalText)
         showIdleTotals()
         powerButton = findViewById(R.id.powerButton)
+        powerRingView = findViewById(R.id.powerRingView)
+        powerRingView.setScaleTarget(findViewById(R.id.powerRing))
         serverBar = findViewById(R.id.serverBar)
 
         chipFragmentText = findViewById(R.id.chipFragmentText)
@@ -727,7 +729,7 @@ class MainActivity : AppCompatActivity() {
     private fun smartConnect(raw: String) {
         VpnState.lastManualNodeSelectionAtMs = android.os.SystemClock.elapsedRealtime()
         setMainSearchingUi()
-        disconnectHintText.text = "اتصال هوشمند: در حال آماده‌سازی..."
+        nodeInfoText.text = "اتصال هوشمند: در حال آماده‌سازی..."
         appendLog("[Smart] شروع اتصال هوشمند")
         SmartConnect.running = true
         Thread {
@@ -740,8 +742,9 @@ class MainActivity : AppCompatActivity() {
                 }
                 val found = SmartConnect.find(
                     this, raw, getCurrentProfileId(), 20,
-                    { msg -> runOnUiThread { disconnectHintText.text = msg } },
-                    { line -> runOnUiThread { appendLog(line) } }
+                    { msg -> runOnUiThread { nodeInfoText.text = msg } },
+                    { line -> runOnUiThread { appendLog(line) } },
+                    { pct -> runOnUiThread { setSearchProgress(pct) } }
                 )
                 if (found == null) {
                     val wasCancelled = SmartConnect.cancelled
@@ -771,6 +774,7 @@ class MainActivity : AppCompatActivity() {
                     nodeDetailText.text = "نود ${parsed.nodeIndex} از ${parsed.totalNodes} • ${parsed.protocol}\n${parsed.address}:${parsed.port}"
                     pingResultText.text = "پینگ نود: -"
                     appendLog("[Smart] اتصال به ${parsed.address}:${parsed.port}")
+                    setSearchProgress(92)
                     val prepareIntent = VpnService.prepare(this)
                     if (prepareIntent != null) vpnPermissionLauncher.launch(prepareIntent)
                     else launchVpnService()
@@ -811,7 +815,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setMainConnectedUi() {
-        stopSearchAnimation()
+        powerRingView.setMode(PowerRingView.Mode.CONNECTED)
         findViewById<View>(R.id.powerRing)?.setBackgroundResource(R.drawable.bg_power_outer_on)
         powerButton.setBackgroundResource(R.drawable.bg_power_inner_on)
         powerButton.imageTintList = ColorStateList.valueOf(c(R.color.power_icon_on))
@@ -821,7 +825,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setMainDisconnectedUi() {
-        stopSearchAnimation()
+        powerRingView.setMode(PowerRingView.Mode.IDLE)
+        connectionTimeText.text = "00:00:00"
         findViewById<View>(R.id.powerRing)?.setBackgroundResource(R.drawable.bg_power_outer)
         powerButton.setBackgroundResource(R.drawable.bg_power_inner)
         powerButton.imageTintList = ColorStateList.valueOf(c(R.color.power_icon_off))
@@ -891,45 +896,22 @@ class MainActivity : AppCompatActivity() {
         lastStatsTimeMs = now
     }
 
-    // ---------- حالت گرافیکی «در حال جستجو» (اتصال هوشمند) ----------
-    private fun startSearchAnimation() {
-        stopSearchAnimation()
-        val ring = findViewById<View>(R.id.powerRing) ?: return
-        findViewById<View>(R.id.searchSpinner)?.visibility = View.VISIBLE
-        val va = android.animation.ValueAnimator.ofFloat(0f, 1f)
-        va.duration = 1100
-        va.repeatCount = android.animation.ValueAnimator.INFINITE
-        va.repeatMode = android.animation.ValueAnimator.REVERSE
-        va.interpolator = android.view.animation.AccelerateDecelerateInterpolator()
-        va.addUpdateListener { a ->
-            val f = a.animatedValue as Float
-            val sc = 1f + 0.07f * f
-            ring.scaleX = sc
-            ring.scaleY = sc
-            ring.alpha = 1f - 0.25f * f
-        }
-        searchAnimator = va
-        va.start()
-    }
-
-    private fun stopSearchAnimation() {
-        searchAnimator?.cancel()
-        searchAnimator = null
-        findViewById<View>(R.id.searchSpinner)?.visibility = View.GONE
-        findViewById<View>(R.id.powerRing)?.let {
-            it.scaleX = 1f
-            it.scaleY = 1f
-            it.alpha = 1f
-        }
+    // ---------- حالت گرافیکی «در حال اتصال» (اتصال هوشمند) ----------
+    private fun setSearchProgress(percent: Int) {
+        val p = percent.coerceIn(0, 100)
+        powerRingView.setProgress(p)
+        connectionTimeText.text = "$p%"
     }
 
     private fun setMainSearchingUi() {
         findViewById<View>(R.id.powerRing)?.setBackgroundResource(R.drawable.bg_power_outer_search)
         powerButton.setBackgroundResource(R.drawable.bg_power_inner_search)
         powerButton.imageTintList = ColorStateList.valueOf(c(R.color.power_icon_on))
-        statusBadge.text = "در حال جستجو"
+        statusBadge.text = "در حال اتصال..."
         statusDot.background?.mutate()?.setTint(c(R.color.dot_search))
-        startSearchAnimation()
+        powerRingView.setMode(PowerRingView.Mode.SEARCHING)
+        setSearchProgress(3)
+        disconnectHintText.text = "برای لغو بزنید"
     }
 
     private fun pingSelectedNode() {

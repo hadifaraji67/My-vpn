@@ -2,8 +2,11 @@
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="oval">
     <gradient
-        android:angle="270"
+        android:centerX="0.35"
+        android:centerY="0.30"
+        android:endColor="@color/inner_search_end"
+        android:gradientRadius="150dp"
         android:startColor="@color/inner_search_start"
-        android:endColor="@color/inner_search_end" />
+        android:type="radial" />
     <stroke android:width="2dp" android:color="@color/inner_search_stroke" />
 </shape>
