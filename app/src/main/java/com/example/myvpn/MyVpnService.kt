@@ -51,6 +51,7 @@ class MyVpnService : VpnService() {
     @Volatile private var netSeen = false
     @Volatile private var lastDefaultNetworkHandle: Long? = null
     @Volatile private var networkRestartInProgress = false
+    @Volatile private var lastNetRestartAtMs = -60_000L
     @Volatile private var hevMonitorRunning = false
     private var hevLogFile: File? = null
 
@@ -59,6 +60,10 @@ class MyVpnService : VpnService() {
             // ACTION_START از برنامه؛ SERVICE_INTERFACE وقتی است که خود اندروید (Always-on VPN) سرویس را بالا می‌آورد
             ACTION_START, VpnService.SERVICE_INTERFACE -> handleStart(intent?.action)
             ACTION_STOP -> lifecycleExecutor.execute { stopVpn() }
+            ACTION_SWITCH -> {
+                startForegroundNotification()
+                lifecycleExecutor.execute { switchNode(manual = true) }
+            }
             else -> lifecycleExecutor.execute { stopVpn() }
         }
         return START_STICKY
@@ -113,17 +118,26 @@ class MyVpnService : VpnService() {
                 )
             }
         }
-        val stopIntent = Intent(this, MyVpnService::class.java).apply { action = ACTION_STOP }
-        val pi = PendingIntent.getService(
-            this, 1, stopIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        val stopPi = PendingIntent.getService(
+            this, 1, Intent(this, MyVpnService::class.java).apply { action = ACTION_STOP }, flags
+        )
+        val switchPi = PendingIntent.getService(
+            this, 2, Intent(this, MyVpnService::class.java).apply { action = ACTION_SWITCH }, flags
+        )
+        val openPi = PendingIntent.getActivity(
+            this, 3, Intent(this, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            }, flags
         )
         val notification = NotificationCompat.Builder(this, channelId)
-            .setContentTitle("MyVPN متصل است")
-            .setContentText("ترافیک از تونل Xray عبور می‌کند")
+            .setContentTitle("MyVPN")
             .setSmallIcon(android.R.drawable.ic_menu_compass)
             .setOngoing(true)
-            .addAction(0, "قطع VPN", pi)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(openPi)
+            .addAction(0, "Disconnect", stopPi)
+            .addAction(0, "تغییر سرور", switchPi)
             .build()
         try {
             if (Build.VERSION.SDK_INT >= 34) {
@@ -258,7 +272,9 @@ class MyVpnService : VpnService() {
                 misc:
                   task-stack-size: 20480
                   connect-timeout: 5000
-                  read-write-timeout: 60000
+                  tcp-read-write-timeout: 300000
+                  udp-read-write-timeout: 60000
+                  tcp-buffer-size: 131072
                   log-file: ${hevLog.absolutePath}
                   log-level: info
                 """.trimIndent()
@@ -386,18 +402,30 @@ class MyVpnService : VpnService() {
         watchdogRunning = true
         watchdogThread = Thread {
             var consecutiveFails = 0
+            var lastRx = uidRxBytes()
             while (watchdogRunning) {
                 try { Thread.sleep(10000) } catch (e: InterruptedException) { break }
                 if (!watchdogRunning || !VpnState.connected) break
+
+                // اگر در این بازه ترافیک واقعی دریافت شده، نود زنده است؛ تست اضافه نمی‌گیریم
+                // (تست در حالت اشباع شدن خط ممکن است زمان‌بر شود و جابجایی بی‌مورد بسازد)
+                val rx = uidRxBytes()
+                val delta = rx - lastRx
+                lastRx = rx
+                if (delta > 30_000L) {
+                    consecutiveFails = 0
+                    continue
+                }
 
                 if (healthCheck()) {
                     consecutiveFails = 0
                 } else {
                     consecutiveFails++
-                    log("[Watchdog] Health check failed ($consecutiveFails)")
-                    if (consecutiveFails >= 2) {
+                    log("[Watchdog] Health check failed ($consecutiveFails/3)")
+                    if (consecutiveFails >= 3) {
                         consecutiveFails = 0
                         attemptFailover()
+                        lastRx = uidRxBytes()
                     }
                 }
             }
@@ -410,21 +438,28 @@ class MyVpnService : VpnService() {
         watchdogThread = null
     }
 
+    private fun uidRxBytes(): Long {
+        val v = android.net.TrafficStats.getUidRxBytes(android.os.Process.myUid())
+        return if (v >= 0L) v else android.net.TrafficStats.getTotalRxBytes().coerceAtLeast(0L)
+    }
+
     private fun healthCheck(): Boolean {
         return try {
-            ProxyTester.testThroughSocks(targetHost = "api.ipify.org", targetPort = 443, timeoutMs = 6000).isNotEmpty()
+            ProxyTester.testThroughSocks(targetHost = "api.ipify.org", targetPort = 443, timeoutMs = 8000).isNotEmpty()
         } catch (_: Throwable) {
             false
         }
     }
 
-    private fun attemptFailover() {
+    private fun attemptFailover() = switchNode(manual = false)
+
+    private fun switchNode(manual: Boolean) {
         synchronized(failoverLock) {
             if (isFailoverInProgress) return
             isFailoverInProgress = true
             try {
                 val manualAgeMs = android.os.SystemClock.elapsedRealtime() - VpnState.lastManualNodeSelectionAtMs
-                if (manualAgeMs in 0 until 15000) {
+                if (!manual && manualAgeMs in 0 until 15000) {
                     log("[Watchdog] Failover postponed: manual node selection is recent (${manualAgeMs}ms)")
                     return
                 }
@@ -434,9 +469,13 @@ class MyVpnService : VpnService() {
                 }
                 val autoFailover = getSharedPreferences("myvpn_ui_prefs", MODE_PRIVATE)
                     .getBoolean("auto_failover", true)
-                if (!autoFailover) {
+                if (!manual && !autoFailover) {
                     log("[Watchdog] Auto-failover disabled by user")
                     return
+                }
+                if (manual) {
+                    VpnState.lastManualNodeSelectionAtMs = android.os.SystemClock.elapsedRealtime()
+                    notifyStatus(true, "در حال تغییر سرور...")
                 }
 
                 val input = VpnState.currentInput
@@ -453,9 +492,23 @@ class MyVpnService : VpnService() {
                     return
                 }
 
-                val maxAttempts = minOf(5, links.size)
-                for (attempt in 1..maxAttempts) {
-                    currentIndex = (currentIndex + 1) % links.size
+                // ترتیب انتخاب نود بعدی: نودهایی که اخیراً شکست نخورده‌اند و پینگ ذخیره‌شده‌شان کمتر است
+                val sortedLinks = ConfigBuilder.sortLinks(links)
+                val knownPings = NodeStore.allPings(this)
+                val recentFails = NodeStore.recentlyFailed(this)
+                fun keyOf(i: Int): String {
+                    val ap = ConfigBuilder.extractAddressPort(sortedLinks[i])
+                    return if (ap == null) "?" else NodeStore.key(ap.first, ap.second)
+                }
+                val candidates = sortedLinks.indices.filter { it != currentIndex }.sortedWith(
+                    compareBy<Int> { recentFails.contains(keyOf(it)) }
+                        .thenBy { knownPings[keyOf(it)] ?: Long.MAX_VALUE }
+                        .thenBy { it }
+                ).take(5)
+                var attempt = 0
+                for (candidate in candidates) {
+                    attempt++
+                    currentIndex = candidate
                     log("[Watchdog] Failover attempt $attempt -> node index $currentIndex")
                     try {
                         val parsed = ConfigBuilder.parseWithIndex(
@@ -473,7 +526,9 @@ class MyVpnService : VpnService() {
 
                         Thread.sleep(2500)
 
-                        if (healthCheck()) {
+                        val healthy = healthCheck()
+                        NodeStore.markSmartResult(this, keyOf(currentIndex), healthy)
+                        if (healthy) {
                             VpnState.currentNodeIndex = currentIndex
                             VpnState.currentNodeInfo = "${parsed.protocol} • ${parsed.address}:${parsed.port}"
                             notifyStatus(true, "متصل ✅ (نود ${currentIndex + 1}/${links.size})")
@@ -548,6 +603,12 @@ class MyVpnService : VpnService() {
 
     private fun handleNetworkChanged() {
         if (networkRestartInProgress || isFailoverInProgress) return
+        val nowMs = android.os.SystemClock.elapsedRealtime()
+        if (nowMs - lastNetRestartAtMs < 30_000L) {
+            log("[Net] Network change ignored (cooldown)")
+            return
+        }
+        lastNetRestartAtMs = nowMs
         networkRestartInProgress = true
         Thread {
             try {
@@ -705,5 +766,6 @@ class MyVpnService : VpnService() {
     companion object {
         const val ACTION_START = "com.example.myvpn.ACTION_START"
         const val ACTION_STOP = "com.example.myvpn.ACTION_STOP"
+        const val ACTION_SWITCH = "com.example.myvpn.ACTION_SWITCH"
     }
 }

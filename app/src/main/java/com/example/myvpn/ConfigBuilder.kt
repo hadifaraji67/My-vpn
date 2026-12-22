@@ -293,6 +293,9 @@ object ConfigBuilder {
             }
             put("sockopt", JSONObject().apply {
                 put("domainStrategy", "UseIPv4")
+                // keep-alive: شبکه‌های موبایل اتصال بیکار را بعد از مدتی می‌بُرند
+                put("tcpKeepAliveIdle", 45)
+                put("tcpKeepAliveInterval", 30)
             })
             if (FragmentProfiles.enabled(fragmentProfile)) {
                 val p = FragmentProfiles.getById(fragmentProfile)

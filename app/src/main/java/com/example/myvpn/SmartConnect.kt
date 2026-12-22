@@ -16,10 +16,14 @@ import java.net.Socket
  */
 object SmartConnect {
 
-    data class Found(val parsed: ParsedConfig, val exitIp: String)
+    data class Found(val parsed: ParsedConfig, val exitIp: String, val speedKbps: Int = 0)
+
+    private class TestResult(val ip: String, val speedKbps: Int)
 
     private const val TOTAL_BUDGET_MS = 150_000L
     private const val TEST_TIMEOUT_MS = 5000
+    private const val WANT_HEALTHY = 3
+    private const val FAST_ENOUGH_KBPS = 6000
 
     @Volatile var running: Boolean = false
     @Volatile var cancelled: Boolean = false
@@ -69,6 +73,8 @@ object SmartConnect {
 
         val seen = HashSet<String>()
         var tested = 0
+        var healthy = 0
+        var best: Found? = null
         for (r in ordered) {
             if (cancelled) return null
             if (tested >= maxCandidates) break
@@ -86,27 +92,43 @@ object SmartConnect {
             }
             tested++
             onProgress("اتصال هوشمند: تست نود $tested از $maxCandidates (${r.address})")
-            val ip = testNode(context, parsed, onLog)
-            NodeStore.markSmartResult(context, NodeStore.key(parsed.address, parsed.port), ip != null)
-            NodeStore.recordProfile(context, tagOf(r), ip != null)
-            if (ip != null) {
-                NodeStore.setLastGoodNode(context, NodeStore.key(parsed.address, parsed.port))
-                onLog("[Smart] نود سالم پیدا شد: ${parsed.address}:${parsed.port} • IP خروجی $ip")
-                return Found(parsed, ip)
+            val res = testNode(context, parsed, onLog)
+            NodeStore.markSmartResult(context, NodeStore.key(parsed.address, parsed.port), res != null)
+            NodeStore.recordProfile(context, tagOf(r), res != null)
+            if (res != null) {
+                val mbps = String.format(java.util.Locale.US, "%.1f", res.speedKbps / 1000.0)
+                onLog("[Smart] نود سالم: ${parsed.address}:${parsed.port} • IP ${res.ip} • سرعت تقریبی $mbps Mbps")
+                val f = Found(parsed, res.ip, res.speedKbps)
+                if (best == null || f.speedKbps > best.speedKbps) best = f
+                healthy++
+                // نود به‌اندازه کافی سریع یا سه نود سالم پیدا شد: ادامه نمی‌دهیم
+                if (res.speedKbps >= FAST_ENOUGH_KBPS || healthy >= WANT_HEALTHY) break
+            } else {
+                onLog("[Smart] نود جواب نداد: ${parsed.address}:${parsed.port}")
             }
-            onLog("[Smart] نود جواب نداد: ${parsed.address}:${parsed.port}")
         }
-        return null
+        val chosen = best
+        if (chosen != null) {
+            NodeStore.setLastGoodNode(context, NodeStore.key(chosen.parsed.address, chosen.parsed.port))
+            if (healthy > 1) onLog("[Smart] سریع‌ترین بین $healthy نود سالم انتخاب شد")
+        }
+        return chosen
     }
 
-    private fun testNode(context: Context, parsed: ParsedConfig, onLog: (String) -> Unit): String? {
+    private fun testNode(context: Context, parsed: ParsedConfig, onLog: (String) -> Unit): TestResult? {
         try {
             XrayManager.stop()
             Thread.sleep(300)
             if (cancelled) return null
             val cfg = resolveBootstrap(context, parsed.configJson)
-            XrayManager.start(context, cfg, { ok, _ ->
-                if (!ok) onLog("[Smart] Xray راه نیفتاد")
+            XrayManager.start(context, cfg, { ok, msg ->
+                if (!ok) {
+                    // آخرین خط خطای مفید خود Xray را نشان می‌دهیم (کلید/پارامتر نامعتبر و ...)
+                    val reason = msg.lines().map { it.trim() }.filter { it.isNotEmpty() }
+                        .lastOrNull { it.contains("fail", true) || it.contains("error", true) || it.contains("invalid", true) }
+                        ?: msg.lines().lastOrNull { it.isNotBlank() }?.trim() ?: ""
+                    onLog("[Smart] Xray راه نیفتاد: ${reason.take(170)}")
+                }
             }, { _ -> })
 
             var ready = false
@@ -122,13 +144,41 @@ object SmartConnect {
             }
             if (!ready) return null
             val ip = ProxyTester.testThroughSocks(timeoutMs = TEST_TIMEOUT_MS)
-            return ip.takeIf { it.isNotBlank() }
+            if (ip.isBlank()) return null
+            return TestResult(ip, measureSpeedKbps())
         } catch (t: Throwable) {
-            onLog("[Smart] ${parsed.address}:${parsed.port} خطا: ${t.javaClass.simpleName}: ${t.message}")
+            onLog("[Smart] ${parsed.address}:${parsed.port} خطا: ${t.javaClass.simpleName}: ${t.message?.lines()?.firstOrNull()?.take(120)}")
             return null
         } finally {
             try { XrayManager.stop() } catch (_: Throwable) {}
             try { Thread.sleep(300) } catch (_: Throwable) {}
+        }
+    }
+
+    // سرعت دانلود تقریبی (kbit/s) با دریافت یک فایل کوچک از طریق پروکسی؛ اگر ناموفق بود 0 برمی‌گردد
+    private fun measureSpeedKbps(): Int {
+        return try {
+            val proxy = java.net.Proxy(java.net.Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", 10808))
+            val conn = java.net.URL("https://speed.cloudflare.com/__down?bytes=500000")
+                .openConnection(proxy) as java.net.HttpURLConnection
+            conn.connectTimeout = 5000
+            conn.readTimeout = 6000
+            val t0 = System.nanoTime()
+            var total = 0L
+            conn.inputStream.use { ins ->
+                val buf = ByteArray(16384)
+                while (true) {
+                    val n = ins.read(buf)
+                    if (n < 0) break
+                    total += n
+                    if (System.nanoTime() - t0 > 8_000_000_000L) break
+                }
+            }
+            conn.disconnect()
+            val secs = (System.nanoTime() - t0) / 1e9
+            if (total < 50_000L || secs <= 0.0) 0 else ((total * 8 / 1000.0) / secs).toInt()
+        } catch (_: Throwable) {
+            0
         }
     }
 
