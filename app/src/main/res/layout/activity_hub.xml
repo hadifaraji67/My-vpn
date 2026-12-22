@@ -30,7 +30,7 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
             android:layout_weight="1"
-            android:text="اتصال و نودها"
+            android:text="اتصال و سرورها"
             android:textColor="@color/primary_dark"
             android:textSize="17sp"
             android:textStyle="bold" />
@@ -58,7 +58,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="نودها" />
+            android:text="سرورها" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/tabTest"
@@ -123,7 +123,7 @@
                 android:dividerHeight="1dp" />
         </LinearLayout>
 
-        <!-- تب نودها -->
+        <!-- تب سرورها -->
         <LinearLayout
             android:id="@+id/paneNodes"
             android:layout_width="match_parent"
@@ -203,13 +203,13 @@
                     android:id="@+id/testSmartButton"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="⚡ اتصال هوشمند (پیدا کردن بهترین نود و وصل شدن)" />
+                    android:text="⚡ اتصال هوشمند (پیدا کردن بهترین سرور و وصل شدن)" />
 
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
-                    android:text="پینگ همه نودها را می‌گیرد، چند نود برتر را با اینترنت واقعی تست می‌کند و فقط روی نود سالم وصل می‌شود."
+                    android:text="پینگ همه سرورها را می‌گیرد، چند سرور برتر را با اینترنت واقعی تست می‌کند و فقط روی سرور سالم وصل می‌شود."
                     android:textColor="@color/text_muted"
                     android:textSize="12sp" />
 
@@ -219,7 +219,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="18dp"
-                    android:text="📶 پینگ همه نودها" />
+                    android:text="📶 پینگ همه سرورها" />
 
                 <TextView
                     android:id="@+id/testPingResultText"

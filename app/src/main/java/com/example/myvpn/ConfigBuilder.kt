@@ -51,7 +51,7 @@ object ConfigBuilder {
         if (links.isEmpty()) throw IllegalArgumentException("لینک معتبر VLESS/VMess/Trojan/SS پیدا نشد")
         val sorted = sortLinks(links)
         val actualIndex = index.coerceIn(0, sorted.size - 1)
-        // اتصال خودکار: اگر نود انتخابی نامعتبر بود (مثلاً VLESS بدون TLS روی IP عمومی)، نود معتبر بعدی را برمی‌دارد.
+        // اتصال خودکار: اگر سرور انتخابی نامعتبر بود (مثلاً VLESS بدون TLS روی IP عمومی)، سرور معتبر بعدی را برمی‌دارد.
         // انتخاب دستی کاربر: خطا را همان‌جا نشان می‌دهد.
         val attempts = if (skipInvalid) sorted.size else 1
         var firstError: Throwable? = null
@@ -72,7 +72,7 @@ object ConfigBuilder {
                 if (firstError == null) firstError = e
             }
         }
-        throw firstError ?: IllegalArgumentException("نود معتبری پیدا نشد")
+        throw firstError ?: IllegalArgumentException("سرور معتبری پیدا نشد")
     }
 
     fun extractAllLinks(input: String): List<String> {
@@ -340,7 +340,7 @@ object ConfigBuilder {
         val flow = params["flow"] ?: ""
         require(port in 1..65535) { "پورت VLESS نامعتبر است" }
         require(uuid.matches(Regex("(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"))) {
-            "UUID نود VLESS نامعتبر است"
+            "UUID سرور VLESS نامعتبر است"
         }
         require(security in setOf("none", "tls", "reality")) { "نوع امنیت VLESS پشتیبانی نمی‌شود: $security" }
         if (security == "none" && isPublicIpLiteral(address)) {
@@ -619,7 +619,7 @@ object ConfigBuilder {
                     put("outboundTag", "dns-out")
                 })
                 // VLESS با flow=xtls-rprx-vision ترافیک UDP/443 (QUIC) را رد می‌کند؛ بلاک مستقیم باعث
-                // می‌شود برنامه‌ها سریع به TCP برگردند. برای بقیه نودها QUIC از پروکسی عبور می‌کند.
+                // می‌شود برنامه‌ها سریع به TCP برگردند. برای بقیه سرورها QUIC از پروکسی عبور می‌کند.
                 if (proxySettings.toString().contains("xtls-rprx-vision")) {
                     put(JSONObject().apply {
                         put("type", "field")

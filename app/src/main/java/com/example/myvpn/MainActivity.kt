@@ -341,7 +341,7 @@ class MainActivity : AppCompatActivity() {
                     if (all.isEmpty() && firstError != null) throw firstError
                     val links = all.toList()
                     runOnUiThread {
-                        subscriptionAgeText.text = "بروزرسانی شد: ${links.size} نود از ${urls.size} اشتراک • ${SubscriptionCache.ageLabel(this)}"
+                        subscriptionAgeText.text = "بروزرسانی شد: ${links.size} سرور از ${urls.size} اشتراک • ${SubscriptionCache.ageLabel(this)}"
                         appendLog("[Subscription] Refreshed: ${links.size} nodes from ${urls.size} subscription(s)")
                         lastPingResults = null
                     }
@@ -372,10 +372,10 @@ class MainActivity : AppCompatActivity() {
         }
 
         menuButton.setOnClickListener { drawerLayout.openDrawer(GravityCompat.END) }
-        serverBar.setOnClickListener { openDetailPage(pageSubscription, "اشتراک و انتخاب نود") }
+        serverBar.setOnClickListener { openDetailPage(pageSubscription, "اشتراک و انتخاب سرور") }
         detailBackButton.setOnClickListener { detailOverlay.visibility = View.GONE }
 
-        menuSubscription.setOnClickListener { openDetailPage(pageSubscription, "اشتراک و انتخاب نود") }
+        menuSubscription.setOnClickListener { openDetailPage(pageSubscription, "اشتراک و انتخاب سرور") }
         menuConnection.setOnClickListener { openDetailPage(pageConnection, "تنظیمات") }
         menuTest.setOnClickListener { openDetailPage(pageTest, "تست اتصال و پینگ") }
         menuCore.setOnClickListener { openDetailPage(pageCore, "کنترل هسته Xray") }
@@ -409,10 +409,10 @@ class MainActivity : AppCompatActivity() {
             linkInput.setText("")
             prefs.edit().putString("saved_link", "").apply()
             nodeInfoText.text = "اتصال هوشمند"
-            nodeDetailText.text = "هنوز نودی انتخاب نشده"
+            nodeDetailText.text = "هنوز سروری انتخاب نشده"
             testResultText.text = "نتیجه تست اتصال: -"
-            pingResultText.text = "پینگ نود: -"
-            pingAllResultsText.text = "روی «پینگ همه» بزنید؛ سپس روی هر نود بزنید تا وصل شوید."
+            pingResultText.text = "پینگ سرور: -"
+            pingAllResultsText.text = "روی «پینگ همه» بزنید؛ سپس روی هر سرور بزنید تا وصل شوید."
             pingAllResultsContainer.removeAllViews()
             lastParsed = null
             lastPingResults = null
@@ -448,14 +448,14 @@ class MainActivity : AppCompatActivity() {
             val alive = results.filter { it.success }
             val best = alive.firstOrNull()
             val bestMs = best?.pingMs ?: 0L
-            // نود علاقه‌مندی اگر پینگش خیلی بدتر از بهترین نبود اولویت دارد
+            // سرور علاقه‌مندی اگر پینگش خیلی بدتر از بهترین نبود اولویت دارد
             val favPick = alive.firstOrNull {
                 NodeStore.isFavorite(this, NodeStore.key(it.address, it.port)) &&
                     (it.pingMs ?: Long.MAX_VALUE) <= bestMs * 2 + 150
             }
             val fastest = favPick ?: best
             if (fastest == null) {
-                Toast.makeText(this, "هیچ نودی جواب نداد", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "هیچ سروری جواب نداد", Toast.LENGTH_LONG).show()
                 return@setOnClickListener
             }
             val raw = linkInput.text.toString().trim()
@@ -498,7 +498,7 @@ class MainActivity : AppCompatActivity() {
             if (links.isEmpty()) {
                 subscriptionAgeText.text = "کش خالی است؛ یک لینک اشتراک را بروزرسانی کنید"
             } else {
-                subscriptionAgeText.text = "${links.size} نود ذخیره‌شده • آخرین بروزرسانی: ${SubscriptionCache.ageLabel(this)}"
+                subscriptionAgeText.text = "${links.size} سرور ذخیره‌شده • آخرین بروزرسانی: ${SubscriptionCache.ageLabel(this)}"
             }
         } catch (_: Throwable) {
             subscriptionAgeText.text = "-"
@@ -523,10 +523,10 @@ class MainActivity : AppCompatActivity() {
     private fun pingAllNodes() {
         val raw = linkInput.text.toString().trim()
         if (raw.isEmpty()) {
-            Toast.makeText(this, "لطفاً ابتدا لینک اشتراک یا نود را وارد کنید", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "لطفاً ابتدا لینک اشتراک یا سرور را وارد کنید", Toast.LENGTH_LONG).show()
             return
         }
-        pingAllResultsText.text = "در حال پینگ همه نودها..."
+        pingAllResultsText.text = "در حال پینگ همه سرورها..."
         pingAllResultsContainer.removeAllViews()
         connectFastestButton.isEnabled = false
 
@@ -535,10 +535,10 @@ class MainActivity : AppCompatActivity() {
                 val links = ConfigBuilder.extractAllLinksWithCache(this, raw)
                 val sorted = ConfigBuilder.sortLinks(links)
                 if (sorted.isEmpty()) {
-                    runOnUiThread { pingAllResultsText.text = "نودی پیدا نشد" }
+                    runOnUiThread { pingAllResultsText.text = "سروری پیدا نشد" }
                     return@Thread
                 }
-                runOnUiThread { pingAllResultsText.text = "در حال پینگ ${sorted.size} نود..." }
+                runOnUiThread { pingAllResultsText.text = "در حال پینگ ${sorted.size} سرور..." }
 
                 val results = NodePinger.pingAll(sorted, 3000)
                 lastPingResults = results
@@ -633,7 +633,7 @@ class MainActivity : AppCompatActivity() {
             stopVpnNow()
         }
         statusBadge.text = "در حال اتصال"
-        disconnectHintText.text = "در حال اتصال به نود انتخابی..."
+        disconnectHintText.text = "در حال اتصال به سرور انتخابی..."
 
         Thread {
             try {
@@ -651,7 +651,7 @@ class MainActivity : AppCompatActivity() {
 
                 runOnUiThread {
                     nodeInfoText.text = VpnState.currentNodeInfo
-                    nodeDetailText.text = "نود ${parsed.nodeIndex} از ${parsed.totalNodes} • ${parsed.protocol}\n${parsed.address}:${parsed.port}"
+                    nodeDetailText.text = "سرور ${parsed.nodeIndex} از ${parsed.totalNodes} • ${parsed.protocol}\n${parsed.address}:${parsed.port}"
                     appendLog("[Config] Selected node ${index + 1}/${parsed.totalNodes}: ${parsed.address}:${parsed.port}")
 
                     val prepareIntent = VpnService.prepare(this)
@@ -704,7 +704,7 @@ class MainActivity : AppCompatActivity() {
     private fun toggleVpn() {
         if (SmartConnect.running) {
             SmartConnect.cancelled = true
-            appendLog("[Smart] لغو جستجوی نود...")
+            appendLog("[Smart] لغو جستجوی سرور...")
             return
         }
         if (VpnState.connected || XrayManager.isRunning) {
@@ -718,13 +718,13 @@ class MainActivity : AppCompatActivity() {
         }
         if (raw.isEmpty()) {
             Toast.makeText(this, "ابتدا از منوی کنار، لینک اشتراک یا VLESS/VMess را وارد کنید", Toast.LENGTH_LONG).show()
-            openDetailPage(pageSubscription, "اشتراک و انتخاب نود")
+            openDetailPage(pageSubscription, "اشتراک و انتخاب سرور")
             return
         }
         if (prefs.getBoolean("smart_connect", true)) smartConnect(raw) else prepareAndStartVpn(rotate = false)
     }
 
-    // اتصال هوشمند: نودهای اشتراک را تست واقعی می‌کند و فقط روی نود سالم وصل می‌شود.
+    // اتصال هوشمند: سرورهای اشتراک را تست واقعی می‌کند و فقط روی سرور سالم وصل می‌شود.
     // برای یک لینک تکی، همان روند عادی اجرا می‌شود.
     private fun smartConnect(raw: String) {
         VpnState.lastManualNodeSelectionAtMs = android.os.SystemClock.elapsedRealtime()
@@ -751,10 +751,10 @@ class MainActivity : AppCompatActivity() {
                     runOnUiThread {
                         setMainDisconnectedUi()
                         nodeInfoText.text = if (wasCancelled) "جستجو لغو شد"
-                        else "هیچ نودی با اینترنت واقعی پیدا نشد"
+                        else "هیچ سروری با اینترنت واقعی پیدا نشد"
                         appendLog(
                             if (wasCancelled) "[Smart] لغو شد"
-                            else "[Smart] نود سالمی پیدا نشد؛ اشتراک را بروزرسانی کنید یا بعداً دوباره تلاش کنید"
+                            else "[Smart] سرور سالمی پیدا نشد؛ اشتراک را بروزرسانی کنید یا بعداً دوباره تلاش کنید"
                         )
                     }
                     return@Thread
@@ -771,8 +771,8 @@ class MainActivity : AppCompatActivity() {
 
                 runOnUiThread {
                     nodeInfoText.text = VpnState.currentNodeInfo
-                    nodeDetailText.text = "نود ${parsed.nodeIndex} از ${parsed.totalNodes} • ${parsed.protocol}\n${parsed.address}:${parsed.port}"
-                    pingResultText.text = "پینگ نود: -"
+                    nodeDetailText.text = "سرور ${parsed.nodeIndex} از ${parsed.totalNodes} • ${parsed.protocol}\n${parsed.address}:${parsed.port}"
+                    pingResultText.text = "پینگ سرور: -"
                     appendLog("[Smart] اتصال به ${parsed.address}:${parsed.port}")
                     setSearchProgress(92)
                     val prepareIntent = VpnService.prepare(this)
@@ -917,24 +917,24 @@ class MainActivity : AppCompatActivity() {
     private fun pingSelectedNode() {
         val parsed = lastParsed
         if (parsed == null) {
-            pingResultText.text = "پینگ نود: ابتدا یک نود را روشن یا انتخاب کن"
+            pingResultText.text = "پینگ سرور: ابتدا یک سرور را روشن یا انتخاب کن"
             return
         }
-        pingResultText.text = "پینگ نود: در حال اندازه‌گیری..."
+        pingResultText.text = "پینگ سرور: در حال اندازه‌گیری..."
         Thread {
             val start = System.currentTimeMillis()
             try {
                 Socket().use { s -> s.connect(InetSocketAddress(parsed.address, parsed.port), 3000) }
                 val ms = System.currentTimeMillis() - start
                 runOnUiThread {
-                    pingResultText.text = "پینگ نود (${parsed.address}:${parsed.port}): ${ms} ms ✅"
+                    pingResultText.text = "پینگ سرور (${parsed.address}:${parsed.port}): ${ms} ms ✅"
                     chipPingText.text = "Ping: ${ms} ms"
                     chipPingText.setTextColor(c(R.color.ok_text))
                     appendLog("[Ping] ${parsed.address}:${parsed.port} -> ${ms}ms")
                 }
             } catch (e: Throwable) {
                 runOnUiThread {
-                    pingResultText.text = "پینگ نود ❌ ${ErrorTranslator.translate(e.message)}"
+                    pingResultText.text = "پینگ سرور ❌ ${ErrorTranslator.translate(e.message)}"
                     chipPingText.text = "Ping: timeout"
                     chipPingText.setTextColor(c(R.color.err_text))
                     appendLog("[Ping] FAILED ${parsed.address}:${parsed.port} -> ${e.message}")
@@ -948,7 +948,7 @@ class MainActivity : AppCompatActivity() {
         if (raw.isEmpty()) {
             nodeInfoText.text = "اتصال هوشمند"
             Toast.makeText(this, "لطفاً ابتدا لینک VLESS/VMess/Trojan/SS یا لینک اشتراک را وارد کنید", Toast.LENGTH_LONG).show()
-            openDetailPage(pageSubscription, "اشتراک و انتخاب نود")
+            openDetailPage(pageSubscription, "اشتراک و انتخاب سرور")
             return
         }
         statusBadge.text = "در حال اتصال"
@@ -971,8 +971,8 @@ class MainActivity : AppCompatActivity() {
 
                 runOnUiThread {
                     nodeInfoText.text = VpnState.currentNodeInfo
-                    nodeDetailText.text = "نود ${parsed.nodeIndex} از ${parsed.totalNodes} • ${parsed.protocol}\n${parsed.address}:${parsed.port}"
-                    pingResultText.text = "پینگ نود: -"
+                    nodeDetailText.text = "سرور ${parsed.nodeIndex} از ${parsed.totalNodes} • ${parsed.protocol}\n${parsed.address}:${parsed.port}"
+                    pingResultText.text = "پینگ سرور: -"
                     appendLog("[Config] Selected ${parsed.address}:${parsed.port} (${parsed.protocol})")
 
                     val prepareIntent = VpnService.prepare(this)
@@ -1152,7 +1152,7 @@ class MainActivity : AppCompatActivity() {
         val raw = linkInput.text.toString().trim()
         if (raw.isEmpty()) {
             Toast.makeText(this, "لطفاً ابتدا لینک VLESS/VMess/Trojan/SS یا لینک اشتراک را وارد کنید", Toast.LENGTH_LONG).show()
-            openDetailPage(pageSubscription, "اشتراک و انتخاب نود")
+            openDetailPage(pageSubscription, "اشتراک و انتخاب سرور")
             return
         }
         if (VpnState.connected || XrayManager.isRunning) stopVpnNow()
@@ -1160,8 +1160,8 @@ class MainActivity : AppCompatActivity() {
         statusBadge.text = "در حال اتصال"
         disconnectHintText.text = "در حال اتصال هسته..."
         testResultText.text = "نتیجه تست اتصال: -"
-        pingResultText.text = "پینگ نود: -"
-        appendLog(if (rotate) "[UI] رفتن به نود بعدی..." else "[UI] شروع با بهترین نود...")
+        pingResultText.text = "پینگ سرور: -"
+        appendLog(if (rotate) "[UI] رفتن به سرور بعدی..." else "[UI] شروع با بهترین سرور...")
 
         Thread {
             try {
@@ -1177,7 +1177,7 @@ class MainActivity : AppCompatActivity() {
 
                 runOnUiThread {
                     nodeInfoText.text = VpnState.currentNodeInfo
-                    nodeDetailText.text = "نود ${parsed.nodeIndex} از ${parsed.totalNodes} • ${parsed.protocol}\n${parsed.address}:${parsed.port}"
+                    nodeDetailText.text = "سرور ${parsed.nodeIndex} از ${parsed.totalNodes} • ${parsed.protocol}\n${parsed.address}:${parsed.port}"
                     appendLog("[Config] Selected ${parsed.address}:${parsed.port} (${parsed.protocol})")
                 }
 

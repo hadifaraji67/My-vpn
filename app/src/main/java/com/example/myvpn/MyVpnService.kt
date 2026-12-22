@@ -407,7 +407,7 @@ class MyVpnService : VpnService() {
                 try { Thread.sleep(10000) } catch (e: InterruptedException) { break }
                 if (!watchdogRunning || !VpnState.connected) break
 
-                // اگر در این بازه ترافیک واقعی دریافت شده، نود زنده است؛ تست اضافه نمی‌گیریم
+                // اگر در این بازه ترافیک واقعی دریافت شده، سرور زنده است؛ تست اضافه نمی‌گیریم
                 // (تست در حالت اشباع شدن خط ممکن است زمان‌بر شود و جابجایی بی‌مورد بسازد)
                 val rx = uidRxBytes()
                 val delta = rx - lastRx
@@ -488,11 +488,11 @@ class MyVpnService : VpnService() {
                 // از کش استفاده می‌شود تا failover به دسترسی شبکه به سرور اشتراک وابسته نباشد
                 val links = ConfigBuilder.extractAllLinksWithCache(this, input)
                 if (links.size <= 1) {
-                    notifyStatus(false, "اتصال قطع شد - نود دیگری وجود ندارد")
+                    notifyStatus(false, "اتصال قطع شد - سرور دیگری وجود ندارد")
                     return
                 }
 
-                // ترتیب انتخاب نود بعدی: نودهایی که اخیراً شکست نخورده‌اند و پینگ ذخیره‌شده‌شان کمتر است
+                // ترتیب انتخاب سرور بعدی: سرورهایی که اخیراً شکست نخورده‌اند و پینگ ذخیره‌شده‌شان کمتر است
                 val sortedLinks = ConfigBuilder.sortLinks(links)
                 val knownPings = NodeStore.allPings(this)
                 val recentFails = NodeStore.recentlyFailed(this)
@@ -531,7 +531,7 @@ class MyVpnService : VpnService() {
                         if (healthy) {
                             VpnState.currentNodeIndex = currentIndex
                             VpnState.currentNodeInfo = "${parsed.protocol} • ${parsed.address}:${parsed.port}"
-                            notifyStatus(true, "متصل ✅ (نود ${currentIndex + 1}/${links.size})")
+                            notifyStatus(true, "متصل ✅ (سرور ${currentIndex + 1}/${links.size})")
                             log("[Watchdog] Failover successful to node ${currentIndex + 1}/${links.size}")
                             return
                         } else {
@@ -543,7 +543,7 @@ class MyVpnService : VpnService() {
                     }
                 }
 
-                notifyStatus(false, "اتصال قطع شد - هیچ نودی جواب نداد (Kill Switch فعال)")
+                notifyStatus(false, "اتصال قطع شد - هیچ سروری جواب نداد (Kill Switch فعال)")
             } catch (t: Throwable) {
                 log("[Watchdog] Failover fatal: ${t.javaClass.name}: ${t.message}")
                 log(t.stackTraceToString())
