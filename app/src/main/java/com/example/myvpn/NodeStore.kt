@@ -68,7 +68,7 @@ object NodeStore {
         prefs.edit().putString(KEY_PINGS, obj.toString()).apply()
     }
 
-    // آخرین پینگ موفق این سرور (میلی‌ثانیه) یا null
+    // آخرین پینگ موفق این کانفیگ (میلی‌ثانیه) یا null
     fun lastGoodPing(context: Context, key: String): Long? {
         val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(KEY_PINGS, null) ?: return null
@@ -80,7 +80,7 @@ object NodeStore {
         }
     }
 
-    // آخرین سروری که اتصال هوشمند برایش اینترنت واقعی تأیید کرد
+    // آخرین کانفیگی که اتصال هوشمند برایش اینترنت واقعی تأیید کرد
     fun setLastGoodNode(context: Context, key: String) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(KEY_LAST_GOOD, key).apply()
@@ -89,7 +89,7 @@ object NodeStore {
     fun lastGoodNode(context: Context): String? =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_LAST_GOOD, null)
 
-    // همه آخرین پینگ‌های موفق ذخیره‌شده: کلید سرور -> میلی‌ثانیه
+    // همه آخرین پینگ‌های موفق ذخیره‌شده: کلید کانفیگ -> میلی‌ثانیه
     fun allPings(context: Context): Map<String, Long> {
         val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(KEY_PINGS, null) ?: return emptyMap()
@@ -107,7 +107,7 @@ object NodeStore {
     }
 
     // ---------- حافظه نتیجه اتصال هوشمند ----------
-    // سروری که در تست واقعی شکست خورد تا ۳۰ دقیقه آخر تست می‌شود، تا تلاش بعدی سرورهای تازه را امتحان کند
+    // کانفیگی که در تست واقعی شکست خورد تا ۳۰ دقیقه آخر تست می‌شود، تا تلاش بعدی کانفیگ‌های تازه را امتحان کند
     fun markSmartResult(context: Context, key: String, ok: Boolean) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val obj = try {
@@ -143,7 +143,7 @@ object NodeStore {
         return out
     }
 
-    // آمار موفقیت هر «نوع» سرور (مثلاً reality|tcp یا tls|grpc) برای اولویت‌دهی در تلاش‌های بعدی
+    // آمار موفقیت هر «نوع» کانفیگ (مثلاً reality|tcp یا tls|grpc) برای اولویت‌دهی در تلاش‌های بعدی
     fun recordProfile(context: Context, tag: String, ok: Boolean) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val name = if (ok) "pok_$tag" else "pfail_$tag"

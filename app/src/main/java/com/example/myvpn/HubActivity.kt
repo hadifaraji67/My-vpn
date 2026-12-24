@@ -27,8 +27,8 @@ import com.google.android.material.button.MaterialButtonToggleGroup
 import java.util.Locale
 
 /**
- * «اتصال و سرورها»: اشتراک‌ها (چندتایی)، لیست سرورها (⭐، پینگ، جستجو) و تست اتصال در یک صفحه با سه تب.
- * اتصال به سرور یا اتصال هوشمند با نتیجه‌ی Activity به صفحه اصلی برمی‌گردد.
+ * «کانفیگ‌ها و اشتراک‌ها»: اشتراک‌ها (چندتایی)، لیست کانفیگ‌ها (⭐، پینگ، جستجو) و تست اتصال در یک صفحه با سه تب.
+ * اتصال به کانفیگ یا اتصال هوشمند با نتیجه‌ی Activity به صفحه اصلی برمی‌گردد.
  */
 class HubActivity : AppCompatActivity() {
 
@@ -51,7 +51,7 @@ class HubActivity : AppCompatActivity() {
     private lateinit var subsAdapter: SubAdapter
     private lateinit var subsStatus: TextView
 
-    // سرورها
+    // کانفیگ‌ها
     private val allNodes = ArrayList<NodeItem>()
     private val shownNodes = ArrayList<NodeItem>()
     private var sortedLinks: List<String> = emptyList()
@@ -126,7 +126,7 @@ class HubActivity : AppCompatActivity() {
         subsStatus.text = if (subs.isEmpty()) {
             "هنوز اشتراکی اضافه نشده. «افزودن اشتراک» را بزنید."
         } else {
-            "${subs.size} مورد • $active فعال • سرورهای موارد فعال ادغام می‌شوند • برای بروزرسانی یک مورد، روی آن بزنید"
+            "${subs.size} مورد • $active فعال • کانفیگ‌های موارد فعال ادغام می‌شوند • برای بروزرسانی یک مورد، روی آن بزنید"
         }
     }
 
@@ -159,7 +159,7 @@ class HubActivity : AppCompatActivity() {
                 nodesDirty = true
                 reloadSubs()
                 subsStatus.text = "بروزرسانی شد: $ok موفق" +
-                    (if (fail > 0) "، $fail ناموفق" else "") + " • $nodes سرور"
+                    (if (fail > 0) "، $fail ناموفق" else "") + " • $nodes کانفیگ"
             }
         }.start()
     }
@@ -219,9 +219,9 @@ class HubActivity : AppCompatActivity() {
             val s = subs[position]
             v.findViewById<TextView>(R.id.subName).text = s.name.ifBlank { "بدون نام" }
             v.findViewById<TextView>(R.id.subInfo).text = if (s.isUrl) {
-                "${SubscriptionStore.nodeCount(this@HubActivity, s)} سرور • ${SubscriptionStore.ageLabel(this@HubActivity, s)}"
+                "${SubscriptionStore.nodeCount(this@HubActivity, s)} کانفیگ • ${SubscriptionStore.ageLabel(this@HubActivity, s)}"
             } else {
-                "لینک مستقیم • ۱ سرور"
+                "لینک مستقیم • ۱ کانفیگ"
             }
             val sw = v.findViewById<Switch>(R.id.subSwitch)
             sw.setOnCheckedChangeListener(null)
@@ -247,7 +247,7 @@ class HubActivity : AppCompatActivity() {
         }
     }
 
-    // ======================= سرورها =======================
+    // ======================= کانفیگ‌ها =======================
     private fun initNodes() {
         nodesStatus = findViewById(R.id.nodesStatusText)
         nodesPingButton = findViewById(R.id.nodesPingButton)
@@ -285,7 +285,7 @@ class HubActivity : AppCompatActivity() {
     }
 
     private fun loadNodes() {
-        nodesStatus.text = "در حال بارگذاری سرورها..."
+        nodesStatus.text = "در حال بارگذاری کانفیگ‌ها..."
         Thread {
             val raw = SubscriptionStore.combinedRaw(this)
             if (raw.isEmpty()) {
@@ -339,14 +339,14 @@ class HubActivity : AppCompatActivity() {
         shownNodes.clear()
         shownNodes.addAll(ordered)
         nodesAdapter.notifyDataSetChanged()
-        nodesStatus.text = "${shownNodes.size} سرور از ${allNodes.size} • برای اتصال روی سرور بزنید"
+        nodesStatus.text = "${shownNodes.size} کانفیگ از ${allNodes.size} • برای اتصال روی کانفیگ بزنید"
     }
 
-    // پینگ همه سرورها؛ هم از تب سرورها و هم از تب تست استفاده می‌شود
+    // پینگ همه کانفیگ‌ها؛ هم از تب کانفیگ‌ها و هم از تب تست استفاده می‌شود
     private fun runPingAll(onDone: ((List<NodePinger.Result>) -> Unit)?) {
         nodesPingButton.isEnabled = false
-        nodesStatus.text = "در حال پینگ سرورها..."
-        testPingResult.text = "در حال پینگ سرورها..."
+        nodesStatus.text = "در حال پینگ کانفیگ‌ها..."
+        testPingResult.text = "در حال پینگ کانفیگ‌ها..."
         Thread {
             val links = if (sortedLinks.isNotEmpty()) {
                 sortedLinks
@@ -362,8 +362,8 @@ class HubActivity : AppCompatActivity() {
             if (links.isEmpty()) {
                 runOnUiThread {
                     nodesPingButton.isEnabled = true
-                    nodesStatus.text = "سروری برای پینگ وجود ندارد."
-                    testPingResult.text = "سروری برای پینگ وجود ندارد؛ اول اشتراک اضافه کنید."
+                    nodesStatus.text = "کانفیگی برای پینگ وجود ندارد."
+                    testPingResult.text = "کانفیگی برای پینگ وجود ندارد؛ اول اشتراک اضافه کنید."
                 }
                 return@Thread
             }
@@ -376,7 +376,7 @@ class HubActivity : AppCompatActivity() {
                 nodesPingButton.isEnabled = true
                 if (allNodes.isEmpty()) nodesDirty = true else applyNodeFilter()
                 val open = results.count { it.success }
-                nodesStatus.text = "پینگ کامل شد: $open از ${results.size} سرور پورت باز دارند"
+                nodesStatus.text = "پینگ کامل شد: $open از ${results.size} کانفیگ پورت باز دارند"
                 onDone?.invoke(results)
             }
         }.start()
@@ -423,9 +423,9 @@ class HubActivity : AppCompatActivity() {
             runPingAll { results ->
                 val best = results.filter { it.success }.sortedBy { it.pingMs ?: Long.MAX_VALUE }.take(5)
                 testPingResult.text = if (best.isEmpty()) {
-                    "هیچ سروری پورت باز ندارد."
+                    "هیچ کانفیگی پورت باز ندارد."
                 } else {
-                    "${results.count { it.success }} از ${results.size} سرور پورت باز دارند. بهترین‌ها:\n" +
+                    "${results.count { it.success }} از ${results.size} کانفیگ پورت باز دارند. بهترین‌ها:\n" +
                         best.joinToString("\n") { "${it.address}:${it.port} — ${it.pingMs} ms" }
                 }
             }

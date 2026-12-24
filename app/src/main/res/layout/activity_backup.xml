@@ -39,7 +39,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_margin="16dp"
-        android:text="لینک اشتراک، علاقه‌مندی‌ها و تنظیمات استثنای برنامه‌ها ذخیره می‌شوند. متن پشتیبان شامل لینک اشتراک شماست؛ آن را در جای عمومی نفرستید."
+        android:text="لینک اشتراک، علاقه‌مندی‌ها و تنظیمات پروکسی بر اساس برنامه ذخیره می‌شوند. متن پشتیبان شامل لینک اشتراک شماست؛ آن را در جای عمومی نفرستید."
         android:textColor="@color/text_muted"
         android:textSize="12sp" />
 

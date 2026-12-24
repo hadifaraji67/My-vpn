@@ -9,9 +9,9 @@ import java.net.InetSocketAddress
 import java.net.Socket
 
 /**
- * اتصال هوشمند: قبل از بالا آوردن تونل، پینگ TCP همه سرورها گرفته می‌شود و چند سرور برتر
+ * اتصال هوشمند: قبل از بالا آوردن تونل، پینگ TCP همه کانفیگ‌ها گرفته می‌شود و چند کانفیگ برتر
  * (علاقه‌مندی‌ها اولویت دارند) با یک Xray موقت و درخواست HTTPS واقعی تست می‌شوند.
- * اولین سروری که اینترنت واقعی داد انتخاب می‌شود. این کار قبل از ساخت TUN انجام می‌شود،
+ * اولین کانفیگی که اینترنت واقعی داد انتخاب می‌شود. این کار قبل از ساخت TUN انجام می‌شود،
  * پس ترافیک تست مستقیم از شبکه فعلی گوشی می‌رود.
  */
 object SmartConnect {
@@ -43,12 +43,12 @@ object SmartConnect {
         if (links.isEmpty()) return null
         val sorted = ConfigBuilder.sortLinks(links)
 
-        onProgress("اتصال هوشمند: پینگ ${sorted.size} سرور...")
+        onProgress("اتصال هوشمند: پینگ ${sorted.size} کانفیگ...")
         val pings = NodePinger.pingAll(sorted, 2500)
         NodeStore.savePings(context, pings)
         onPercent(14)
         val alive = pings.filter { it.success }
-        onLog("[Smart] ${alive.size}/${pings.size} سرور پورت باز دارند")
+        onLog("[Smart] ${alive.size}/${pings.size} کانفیگ پورت باز دارند")
         if (alive.isEmpty() || cancelled) return null
 
         val favs = NodeStore.favorites(context)
@@ -63,8 +63,8 @@ object SmartConnect {
         }
         fun scoreOf(r: NodePinger.Result): Double =
             scores.getOrPut(tagOf(r)) { NodeStore.profileScore(context, tagOf(r)) }
-        // ترتیب تست: آخرین سرور سالم، علاقه‌مندی‌ها، سرورهایی که اخیراً شکست نخورده‌اند،
-        // نوع سروری که بیشتر موفق بوده، و در آخر کم‌پینگ‌ترین‌ها
+        // ترتیب تست: آخرین کانفیگ سالم، علاقه‌مندی‌ها، کانفیگ‌هایی که اخیراً شکست نخورده‌اند،
+        // نوع کانفیگی که بیشتر موفق بوده، و در آخر کم‌پینگ‌ترین‌ها
         val ordered = alive.sortedWith(
             compareByDescending<NodePinger.Result> { NodeStore.key(it.address, it.port) == lastGood }
                 .thenByDescending { favs.contains(NodeStore.key(it.address, it.port)) }
@@ -95,27 +95,27 @@ object SmartConnect {
             }
             tested++
             onPercent(14 + (66 * tested / maxCandidates).coerceAtMost(66))
-            onProgress("اتصال هوشمند: تست سرور $tested از $maxCandidates (${r.address})")
+            onProgress("اتصال هوشمند: تست کانفیگ $tested از $maxCandidates (${r.address})")
             val res = testNode(context, parsed, onLog)
             NodeStore.markSmartResult(context, NodeStore.key(parsed.address, parsed.port), res != null)
             NodeStore.recordProfile(context, tagOf(r), res != null)
             if (res != null) {
                 val mbps = String.format(java.util.Locale.US, "%.1f", res.speedKbps / 1000.0)
-                onLog("[Smart] سرور سالم: ${parsed.address}:${parsed.port} • IP ${res.ip} • سرعت تقریبی $mbps Mbps")
+                onLog("[Smart] کانفیگ سالم: ${parsed.address}:${parsed.port} • IP ${res.ip} • سرعت تقریبی $mbps Mbps")
                 val f = Found(parsed, res.ip, res.speedKbps)
                 if (best == null || f.speedKbps > best.speedKbps) best = f
                 healthy++
-                // سرور به‌اندازه کافی سریع یا سه سرور سالم پیدا شد: ادامه نمی‌دهیم
+                // کانفیگ به‌اندازه کافی سریع یا سه کانفیگ سالم پیدا شد: ادامه نمی‌دهیم
                 if (res.speedKbps >= FAST_ENOUGH_KBPS || healthy >= WANT_HEALTHY) break
             } else {
-                onLog("[Smart] سرور جواب نداد: ${parsed.address}:${parsed.port}")
+                onLog("[Smart] کانفیگ جواب نداد: ${parsed.address}:${parsed.port}")
             }
         }
         val chosen = best
         if (chosen != null) {
             onPercent(86)
             NodeStore.setLastGoodNode(context, NodeStore.key(chosen.parsed.address, chosen.parsed.port))
-            if (healthy > 1) onLog("[Smart] سریع‌ترین بین $healthy سرور سالم انتخاب شد")
+            if (healthy > 1) onLog("[Smart] سریع‌ترین بین $healthy کانفیگ سالم انتخاب شد")
         }
         return chosen
     }
@@ -187,7 +187,7 @@ object SmartConnect {
         }
     }
 
-    // دامنه سرور را با شبکه فعال اندروید به IPv4 تبدیل می‌کند (SNI/Host دست‌نخورده می‌ماند)
+    // دامنه کانفیگ را با شبکه فعال اندروید به IPv4 تبدیل می‌کند (SNI/Host دست‌نخورده می‌ماند)
     private fun resolveBootstrap(context: Context, configJson: String): String {
         return try {
             val root = JSONObject(configJson)

@@ -541,7 +541,7 @@
                                     <TextView
                                         android:layout_width="match_parent"
                                         android:layout_height="wrap_content"
-                                        android:text="سرور انتخاب‌شده فعلی:"
+                                        android:text="کانفیگ انتخاب‌شده فعلی:"
                                         android:textColor="@color/text_dark"
                                         android:textSize="13sp"
                                         android:textStyle="bold" />
@@ -551,7 +551,7 @@
                                         android:layout_width="match_parent"
                                         android:layout_height="wrap_content"
                                         android:layout_marginTop="6dp"
-                                        android:text="هنوز سروری انتخاب نشده"
+                                        android:text="هنوز کانفیگی انتخاب نشده"
                                         android:textColor="@color/primary_dark"
                                         android:textSize="13sp"
                                         android:textDirection="ltr" />
@@ -562,7 +562,7 @@
                                         android:layout_width="match_parent"
                                         android:layout_height="wrap_content"
                                         android:layout_marginTop="10dp"
-                                        android:text="رفتن به سرور بعدی و تست"
+                                        android:text="رفتن به کانفیگ بعدی و تست"
                                         app:cornerRadius="10dp" />
                                 </LinearLayout>
                             </com.google.android.material.card.MaterialCardView>
@@ -594,7 +594,7 @@
                                         android:layout_width="match_parent"
                                         android:layout_height="wrap_content"
                                         android:checked="true"
-                                        android:text="جابجایی خودکار سرور در صورت قطعی اتصال (Auto-Failover)"
+                                        android:text="جابجایی خودکار کانفیگ در صورت قطعی اتصال (Auto-Failover)"
                                         android:textColor="@color/text_dark" />
 
                                     <CheckBox
@@ -602,7 +602,7 @@
                                         android:layout_width="match_parent"
                                         android:layout_height="wrap_content"
                                         android:checked="true"
-                                        android:text="اتصال هوشمند: قبل از وصل شدن، سرورها را تست واقعی کن و فقط روی سرور سالم وصل شو"
+                                        android:text="اتصال هوشمند: قبل از وصل شدن، کانفیگ‌ها را تست واقعی کن و فقط روی کانفیگ سالم وصل شو"
                                         android:textColor="@color/text_dark" />
 
                                     <TextView
@@ -715,7 +715,7 @@
                                         android:layout_width="match_parent"
                                         android:layout_height="wrap_content"
                                         android:layout_marginTop="8dp"
-                                        android:text="پینگ سرور: -"
+                                        android:text="پینگ کانفیگ: -"
                                         android:textColor="@color/text_dark"
                                         android:textSize="13sp" />
 
@@ -741,7 +741,7 @@
                                             android:layout_height="wrap_content"
                                             android:layout_weight="1"
                                             android:layout_marginEnd="6dp"
-                                            android:text="پینگ سرور"
+                                            android:text="پینگ کانفیگ"
                                             app:backgroundTint="@color/primary"
                                             app:cornerRadius="10dp" />
 
@@ -760,7 +760,7 @@
                                         android:layout_width="match_parent"
                                         android:layout_height="wrap_content"
                                         android:layout_marginTop="10dp"
-                                        android:text="روی «پینگ همه» بزنید؛ سپس روی هر سرور بزنید تا وصل شوید."
+                                        android:text="روی «پینگ همه» بزنید؛ سپس روی هر کانفیگ بزنید تا وصل شوید."
                                         android:textColor="@color/text_muted"
                                         android:textSize="11sp" />
 
@@ -776,7 +776,7 @@
                                         android:layout_width="match_parent"
                                         android:layout_height="wrap_content"
                                         android:layout_marginTop="10dp"
-                                        android:text="اتصال به سریع‌ترین سرور"
+                                        android:text="اتصال به سریع‌ترین کانفیگ"
                                         app:backgroundTint="@color/accent"
                                         app:cornerRadius="10dp" />
                                 </LinearLayout>
@@ -1041,7 +1041,7 @@
                                         android:layout_height="wrap_content"
                                         android:layout_marginTop="12dp"
                                         android:lineSpacingExtra="4dp"
-                                        android:text="کلاینت اندروید مبتنی بر هسته Xray برای ایران.\n\nویژگی‌ها:\n• VLESS (Reality/Vision)، VMess، Trojan، Shadowsocks\n• پروفایل‌های Fragment برای ISPهای ایران\n• DNS از طریق تونل + بلاک IPv6\n• Watchdog، Kill Switch، Auto-Failover\n• پینگ موازی همه سرورها\n• کش اشتراک برای حالت آفلاین\n• بروزرسانی خودکار از گیت‌هاب"
+                                        android:text="کلاینت اندروید مبتنی بر هسته Xray برای ایران.\n\nویژگی‌ها:\n• VLESS (Reality/Vision)، VMess، Trojan، Shadowsocks\n• پروفایل‌های Fragment برای ISPهای ایران\n• DNS از طریق تونل + بلاک IPv6\n• Watchdog، Kill Switch، Auto-Failover\n• پینگ موازی همه کانفیگ‌ها\n• کش اشتراک برای حالت آفلاین\n• بروزرسانی خودکار از گیت‌هاب"
                                         android:textColor="@color/text_dark"
                                         android:textSize="13sp" />
                                 </LinearLayout>
@@ -1146,7 +1146,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="اتصال و سرورها"
+                            android:text="کانفیگ‌ها و اشتراک‌ها"
                             android:textColor="@color/text_dark"
                             android:textSize="14sp"
                             android:textStyle="bold" />
@@ -1154,7 +1154,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="اشتراک‌ها (چندتایی)، لیست سرورها، پینگ و تست اتصال"
+                            android:text="افزودن اشتراک، لیست کانفیگ‌ها، پینگ و تست اتصال"
                             android:textColor="@color/text_muted"
                             android:textSize="11sp" />
                     </LinearLayout>
@@ -1260,7 +1260,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="استثنای برنامه‌ها"
+                            android:text="پروکسی بر اساس برنامه"
                             android:textColor="@color/text_dark"
                             android:textSize="14sp"
                             android:textStyle="bold" />
@@ -1546,7 +1546,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="اشتراک و انتخاب سرور"
+                            android:text="کانفیگ‌ها و اشتراک‌ها"
                             android:textColor="@color/text_dark"
                             android:textSize="14sp"
                             android:textStyle="bold" />
@@ -1612,7 +1612,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="تست IP و پینگ موازی همه سرورها"
+                            android:text="تست IP و پینگ موازی همه کانفیگ‌ها"
                             android:textColor="@color/text_muted"
                             android:textSize="11sp" />
                     </LinearLayout>

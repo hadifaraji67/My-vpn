@@ -1,0 +1,98 @@
+name: Build Windows
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'windows/**'
+      - '.github/workflows/windows.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # ویندوز 10 و 11 (64 بیتی): .NET Framework 4.8 + جدیدترین Xray
+          - name: Win10-11-x64
+            legacy: 'false'
+            xray: Xray-windows-64.zip
+          # ویندوز 7 و 8 و 8.1 (64 بیتی): .NET Framework 4.5 + Xray سازگار با ویندوز 7
+          - name: Win7-8-x64
+            legacy: 'true'
+            xray: Xray-win7-64.zip
+          # ویندوز 7 و 8 و 8.1 (32 بیتی)
+          - name: Win7-8-x86
+            legacy: 'true'
+            xray: Xray-win7-32.zip
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Build MyVPN.exe
+        shell: pwsh
+        run: |
+          dotnet build windows/MyVpnWin/MyVpnWin.csproj -c Release -p:Legacy=${{ matrix.legacy }} -p:Version=1.0.${{ github.run_number }} -o out
+          if (-not (Test-Path out/MyVPN.exe)) { throw "MyVPN.exe was not produced" }
+          Get-ChildItem out | Format-Table Name, Length
+
+      - name: Download Xray core (${{ matrix.xray }})
+        shell: pwsh
+        run: |
+          $url = "https://github.com/XTLS/Xray-core/releases/latest/download/${{ matrix.xray }}"
+          Invoke-WebRequest -Uri $url -OutFile xray.zip -MaximumRetryCount 3
+          Expand-Archive xray.zip -DestinationPath xray_out
+          if (-not (Test-Path xray_out/xray.exe)) { throw "xray.exe missing in archive" }
+          Get-ChildItem xray_out | Format-Table Name, Length
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $name = "MyVPN-${{ matrix.name }}"
+          $dist = "dist/$name"
+          New-Item -ItemType Directory -Force "$dist/core" | Out-Null
+          Copy-Item out/MyVPN.exe $dist/
+          if (Test-Path out/MyVPN.exe.config) { Copy-Item out/MyVPN.exe.config $dist/ }
+          Copy-Item xray_out/xray.exe, xray_out/geoip.dat, xray_out/geosite.dat "$dist/core/"
+          Copy-Item windows/README_FA.txt "$dist/README_FA.txt"
+          Compress-Archive -Path $dist -DestinationPath "$name-1.0.${{ github.run_number }}.zip"
+          Get-ChildItem *.zip | Format-Table Name, Length
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MyVPN-${{ matrix.name }}
+          path: MyVPN-${{ matrix.name }}-*.zip
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: MyVPN-*
+          merge-multiple: true
+          path: dist
+
+      # prerelease: تا بروزرسانی داخل برنامه اندروید (releases/latest) به این ریلیز اشاره نکند
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: windows-v1.0.${{ github.run_number }}
+          name: MyVPN Windows 1.0.${{ github.run_number }}
+          prerelease: true
+          make_latest: false
+          files: dist/*.zip
+          body: |
+            نسخه ویندوز MyVPN
+            - Win10-11-x64: ویندوز 10 و 11 (64 بیتی)
+            - Win7-8-x64: ویندوز 7، 8 و 8.1 (64 بیتی)
+            - Win7-8-x86: ویندوز 7، 8 و 8.1 (32 بیتی)
+            فایل zip را کامل باز کنید و MyVPN.exe را اجرا کنید (پوشه core باید کنار آن باشد).

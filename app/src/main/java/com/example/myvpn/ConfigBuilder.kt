@@ -51,7 +51,7 @@ object ConfigBuilder {
         if (links.isEmpty()) throw IllegalArgumentException("لینک معتبر VLESS/VMess/Trojan/SS پیدا نشد")
         val sorted = sortLinks(links)
         val actualIndex = index.coerceIn(0, sorted.size - 1)
-        // اتصال خودکار: اگر سرور انتخابی نامعتبر بود (مثلاً VLESS بدون TLS روی IP عمومی)، سرور معتبر بعدی را برمی‌دارد.
+        // اتصال خودکار: اگر کانفیگ انتخابی نامعتبر بود (مثلاً VLESS بدون TLS روی IP عمومی)، کانفیگ معتبر بعدی را برمی‌دارد.
         // انتخاب دستی کاربر: خطا را همان‌جا نشان می‌دهد.
         val attempts = if (skipInvalid) sorted.size else 1
         var firstError: Throwable? = null
@@ -72,7 +72,7 @@ object ConfigBuilder {
                 if (firstError == null) firstError = e
             }
         }
-        throw firstError ?: IllegalArgumentException("سرور معتبری پیدا نشد")
+        throw firstError ?: IllegalArgumentException("کانفیگ معتبری پیدا نشد")
     }
 
     fun extractAllLinks(input: String): List<String> {
@@ -344,7 +344,7 @@ object ConfigBuilder {
         }
         require(security in setOf("none", "tls", "reality")) { "نوع امنیت VLESS پشتیبانی نمی‌شود: $security" }
         if (security == "none" && isPublicIpLiteral(address)) {
-            throw IllegalArgumentException("VLESS بدون TLS/Reality روی IP عمومی مجاز نیست؛ کانفیگ سرور را بررسی کنید")
+            throw IllegalArgumentException("VLESS بدون TLS/Reality روی IP عمومی مجاز نیست؛ این کانفیگ را بررسی کنید")
         }
         if (security == "reality") {
             require(params["pbk"].orEmpty().isNotBlank()) { "کلید عمومی Reality (pbk) وجود ندارد" }
@@ -619,7 +619,7 @@ object ConfigBuilder {
                     put("outboundTag", "dns-out")
                 })
                 // VLESS با flow=xtls-rprx-vision ترافیک UDP/443 (QUIC) را رد می‌کند؛ بلاک مستقیم باعث
-                // می‌شود برنامه‌ها سریع به TCP برگردند. برای بقیه سرورها QUIC از پروکسی عبور می‌کند.
+                // می‌شود برنامه‌ها سریع به TCP برگردند. برای بقیه کانفیگ‌ها QUIC از پروکسی عبور می‌کند.
                 if (proxySettings.toString().contains("xtls-rprx-vision")) {
                     put(JSONObject().apply {
                         put("type", "field")

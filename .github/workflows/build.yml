@@ -3,6 +3,10 @@ name: Build & Release APK
 on:
   push:
     branches: [ main ]
+    # تغییرات نسخه ویندوز نباید بیلد/ریلیز اندروید بسازد
+    paths-ignore:
+      - 'windows/**'
+      - '.github/workflows/windows.yml'
   workflow_dispatch:
 
 permissions:
