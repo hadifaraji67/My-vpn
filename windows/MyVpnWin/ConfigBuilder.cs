@@ -285,9 +285,9 @@ namespace MyVpnWin
                 li.Q("spx", "/"), li.Q("path", "/"), host, li.Q("alpn"),
                 li.Q("allowInsecure") == "1" || li.Q("insecure") == "1", li.Q("serviceName"), opts);
 
-            var user = Json.D("id", uuid, "encryption", li.Q("encryption", "none"));
-            if (flow.Length > 0) user["flow"] = flow;
-            var settings = Json.D("vnext", Json.L(Json.D("address", address, "port", port, "users", Json.L(user))));
+            // Xray 26.12+ فرمت vnext/users را حذف کرده؛ فیلدها مستقیم داخل settings هستند
+            var settings = Json.D("address", address, "port", port, "id", uuid, "encryption", li.Q("encryption", "none"));
+            if (flow.Length > 0) settings["flow"] = flow;
             return Finish("vless", settings, stream, address, port, "VLESS/" + security, opts, flow);
         }
 
@@ -305,8 +305,8 @@ namespace MyVpnWin
             string path = Json.Str(o, "path", "/");
             string host = host0.Length > 0 ? host0 : sni;
             var stream = Stream(net, tls == "tls" ? "tls" : "none", sni, "chrome", "", "", "/", path, host, "", false, "", opts);
-            var user = Json.D("id", uuid, "alterId", Json.Int(o, "aid", 0), "security", Json.Str(o, "scy", "auto"));
-            var settings = Json.D("vnext", Json.L(Json.D("address", address, "port", port, "users", Json.L(user))));
+            var settings = Json.D("address", address, "port", port, "id", uuid,
+                "alterId", Json.Int(o, "aid", 0), "security", Json.Str(o, "scy", "auto"));
             return Finish("vmess", settings, stream, address, port, "VMess", opts, "");
         }
 
@@ -322,7 +322,7 @@ namespace MyVpnWin
             var stream = Stream(li.Q("type", "tcp"), security, sni, li.Q("fp", "chrome"), li.Q("pbk"), li.Q("sid"),
                 li.Q("spx", "/"), li.Q("path", "/"), host, li.Q("alpn"),
                 li.Q("allowInsecure") == "1" || li.Q("insecure") == "1", "", opts);
-            var settings = Json.D("servers", Json.L(Json.D("address", li.Host, "port", port, "password", li.UserInfo)));
+            var settings = Json.D("address", li.Host, "port", port, "password", li.UserInfo);
             return Finish("trojan", settings, stream, li.Host, port, "Trojan/" + security, opts, "");
         }
 
@@ -359,7 +359,7 @@ namespace MyVpnWin
         {
             string address, method, password; int port;
             ParseSs(link, out address, out port, out method, out password);
-            var settings = Json.D("servers", Json.L(Json.D("address", address, "port", port, "method", method, "password", password)));
+            var settings = Json.D("address", address, "port", port, "method", method, "password", password);
             return Finish("shadowsocks", settings, null, address, port, "Shadowsocks/" + method, opts, "");
         }
 

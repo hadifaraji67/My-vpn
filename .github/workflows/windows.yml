@@ -11,6 +11,10 @@ on:
 permissions:
   contents: write
 
+env:
+  # نسخه Xray ثابت؛ هنگام ارتقا باید ConfigBuilder هم با فرمت جدید هماهنگ و تست شود
+  XRAY_VERSION: v26.12.22
+
 jobs:
   build:
     runs-on: windows-latest
@@ -48,7 +52,7 @@ jobs:
       - name: Download Xray core (${{ matrix.xray }})
         shell: pwsh
         run: |
-          $url = "https://github.com/XTLS/Xray-core/releases/latest/download/${{ matrix.xray }}"
+          $url = "https://github.com/XTLS/Xray-core/releases/download/$env:XRAY_VERSION/${{ matrix.xray }}"
           Invoke-WebRequest -Uri $url -OutFile xray.zip -MaximumRetryCount 3
           Expand-Archive xray.zip -DestinationPath xray_out
           if (-not (Test-Path xray_out/xray.exe)) { throw "xray.exe missing in archive" }

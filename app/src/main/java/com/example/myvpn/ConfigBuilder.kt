@@ -440,13 +440,9 @@ object ConfigBuilder {
         )
 
         val settings = JSONObject().apply {
-            put("servers", JSONArray().apply {
-                put(JSONObject().apply {
-                    put("address", address)
-                    put("port", port)
-                    put("password", password)
-                })
-            })
+            put("address", address)
+            put("port", port)
+            put("password", password)
         }
 
         val json = buildFullConfigRaw("trojan", settings, stream)
@@ -488,14 +484,10 @@ object ConfigBuilder {
         }
 
         val settings = JSONObject().apply {
-            put("servers", JSONArray().apply {
-                put(JSONObject().apply {
-                    put("address", address)
-                    put("port", port)
-                    put("method", method)
-                    put("password", password)
-                })
-            })
+            put("address", address)
+            put("port", port)
+            put("method", method)
+            put("password", password)
         }
 
         val json = buildFullConfigRaw("shadowsocks", settings, null)
@@ -521,14 +513,15 @@ object ConfigBuilder {
         user: JSONObject,
         stream: JSONObject
     ): String {
+        // Xray 26.12+ فرمت قدیمی vnext/users را حذف کرده است؛ فیلدها مستقیم داخل settings قرار می‌گیرند
         val settings = JSONObject().apply {
-            put("vnext", JSONArray().apply {
-                put(JSONObject().apply {
-                    put("address", address)
-                    put("port", port)
-                    put("users", JSONArray().apply { put(user) })
-                })
-            })
+            put("address", address)
+            put("port", port)
+            val keys = user.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                put(k, user.get(k))
+            }
         }
         return buildFullConfigRaw(protocol, settings, stream)
     }

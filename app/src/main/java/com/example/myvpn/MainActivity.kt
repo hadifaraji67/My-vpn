@@ -169,6 +169,7 @@ class MainActivity : AppCompatActivity() {
             appendLog("[VPN] مجوز VPN تأیید شد")
             launchVpnService()
         } else {
+            SmartConnect.launching = false
             setMainDisconnectedUi()
             appendLog("[VPN] مجوز VPN رد شد")
         }
@@ -360,12 +361,14 @@ class MainActivity : AppCompatActivity() {
                 vpnStatusText.text = "VPN: $text"
                 nodeInfoText.text = VpnState.currentNodeInfo
                 if (connected) {
+                    SmartConnect.launching = false
                     setMainConnectedUi()
                     startConnectionTimer()
                 } else {
                     stopConnectionTimer()
                     if (text == "خاموش" || text.startsWith("خطا") || text.startsWith("اتصال قطع")) {
-                        setMainDisconnectedUi()
+                        SmartConnect.launching = false
+                        if (!SmartConnect.running) setMainDisconnectedUi()
                     }
                 }
             }
@@ -707,7 +710,8 @@ class MainActivity : AppCompatActivity() {
             appendLog("[Smart] لغو جستجوی کانفیگ...")
             return
         }
-        if (VpnState.connected || XrayManager.isRunning) {
+        if (SmartConnect.launching || VpnState.connected || XrayManager.isRunning) {
+            SmartConnect.launching = false
             stopVpnNow()
             return
         }
@@ -729,7 +733,9 @@ class MainActivity : AppCompatActivity() {
     private fun smartConnect(raw: String) {
         VpnState.lastManualNodeSelectionAtMs = android.os.SystemClock.elapsedRealtime()
         setMainSearchingUi()
-        nodeInfoText.text = "اتصال هوشمند: در حال آماده‌سازی..."
+        SmartConnect.lastPercent = 3
+        SmartConnect.lastMessage = "اتصال هوشمند: در حال آماده‌سازی..."
+        nodeInfoText.text = SmartConnect.lastMessage
         appendLog("[Smart] شروع اتصال هوشمند")
         SmartConnect.running = true
         Thread {
@@ -742,9 +748,15 @@ class MainActivity : AppCompatActivity() {
                 }
                 val found = SmartConnect.find(
                     this, raw, getCurrentProfileId(), 20,
-                    { msg -> runOnUiThread { nodeInfoText.text = msg } },
+                    { msg ->
+                        SmartConnect.lastMessage = msg
+                        runOnUiThread { nodeInfoText.text = msg }
+                    },
                     { line -> runOnUiThread { appendLog(line) } },
-                    { pct -> runOnUiThread { setSearchProgress(pct) } }
+                    { pct ->
+                        SmartConnect.lastPercent = pct
+                        runOnUiThread { setSearchProgress(pct) }
+                    }
                 )
                 if (found == null) {
                     val wasCancelled = SmartConnect.cancelled
@@ -774,6 +786,9 @@ class MainActivity : AppCompatActivity() {
                     nodeDetailText.text = "کانفیگ ${parsed.nodeIndex} از ${parsed.totalNodes} • ${parsed.protocol}\n${parsed.address}:${parsed.port}"
                     pingResultText.text = "پینگ کانفیگ: -"
                     appendLog("[Smart] اتصال به ${parsed.address}:${parsed.port}")
+                    SmartConnect.lastPercent = 92
+                    SmartConnect.lastMessage = "در حال راه‌اندازی اتصال..."
+                    SmartConnect.launching = true
                     setSearchProgress(92)
                     val prepareIntent = VpnService.prepare(this)
                     if (prepareIntent != null) vpnPermissionLauncher.launch(prepareIntent)
@@ -1120,6 +1135,11 @@ class MainActivity : AppCompatActivity() {
                     runConnectivityTest()
                 }.start()
             }
+        } else if (SmartConnect.running || SmartConnect.launching) {
+            // اتصال هوشمند هنوز در جریان است؛ نمایش جستجو را بازسازی می‌کنیم، نه ریست به حالت قطع
+            setMainSearchingUi()
+            setSearchProgress(SmartConnect.lastPercent)
+            nodeInfoText.text = SmartConnect.lastMessage
         } else {
             setMainDisconnectedUi()
             stopConnectionTimer()

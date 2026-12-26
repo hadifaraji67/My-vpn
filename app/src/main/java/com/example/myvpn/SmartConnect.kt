@@ -26,6 +26,11 @@ object SmartConnect {
     private const val FAST_ENOUGH_KBPS = 6000
 
     @Volatile var running: Boolean = false
+    // «در حال راه‌اندازی VPN» بعد از پیدا شدن کانفیگ سالم تا لحظه‌ای که وضعیت متصل/خطا می‌رسد
+    @Volatile var launching: Boolean = false
+    // آخرین وضعیت جستجو؛ برای بازسازی UI وقتی کاربر از صفحه اصلی خارج و برمی‌گردد
+    @Volatile var lastPercent: Int = 0
+    @Volatile var lastMessage: String = ""
     @Volatile var cancelled: Boolean = false
 
     fun find(
@@ -198,7 +203,9 @@ object SmartConnect {
                 if (ob.optString("tag") != "proxy") continue
                 val settings = ob.optJSONObject("settings") ?: break
                 val vnext = settings.optJSONArray("vnext")
-                target = if (vnext != null && vnext.length() > 0) {
+                target = if (settings.has("address")) {
+                    settings                          // فرمت جدید Xray (settings تخت)
+                } else if (vnext != null && vnext.length() > 0) {
                     vnext.optJSONObject(0)
                 } else {
                     settings.optJSONArray("servers")?.optJSONObject(0)

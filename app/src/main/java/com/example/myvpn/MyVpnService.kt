@@ -356,13 +356,17 @@ class MyVpnService : VpnService() {
                 val outbound = outbounds.optJSONObject(i) ?: continue
                 if (outbound.optString("tag") != "proxy") continue
                 val settings = outbound.optJSONObject("settings") ?: break
-                val vnext = settings.optJSONArray("vnext")
-                if (vnext != null && vnext.length() > 0) {
-                    addressObject = vnext.optJSONObject(0)
+                if (settings.has("address")) {
+                    addressObject = settings          // فرمت جدید Xray (settings تخت)
                 } else {
-                    val servers = settings.optJSONArray("servers")
-                    if (servers != null && servers.length() > 0) {
-                        addressObject = servers.optJSONObject(0)
+                    val vnext = settings.optJSONArray("vnext")
+                    if (vnext != null && vnext.length() > 0) {
+                        addressObject = vnext.optJSONObject(0)
+                    } else {
+                        val servers = settings.optJSONArray("servers")
+                        if (servers != null && servers.length() > 0) {
+                            addressObject = servers.optJSONObject(0)
+                        }
                     }
                 }
                 break
