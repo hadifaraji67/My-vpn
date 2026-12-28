@@ -33,6 +33,7 @@ namespace MyVpnWin
             InitializeUi();
             LoadSettingsToUi();
             var h = Handle; // ساخت دستگیره برای UI() حتی وقتی پنجره پنهان است
+            Subscriptions.Log += AppLog;
 
             clockTimer = new System.Windows.Forms.Timer { Interval = 1000 };
             clockTimer.Tick += (s, e) => { if (connected) lblTimer.Text = (DateTime.Now - connectedAt).ToString(@"hh\:mm\:ss"); };
@@ -180,7 +181,9 @@ namespace MyVpnWin
         private void ConnectWorker(string forcedLink)
         {
             SetProgress(3, "در حال دریافت اشتراک‌ها...");
+            AppLog("[اتصال] آماده‌سازی اشتراک‌ها...");
             var all = Subscriptions.AllLinks(false, AppLog);
+            AppLog("[اتصال] " + all.Count + " کانفیگ آماده شد");
             UI(() => { links = all; RenderConfigs(); });
             if (all.Count == 0)
             {
@@ -229,6 +232,12 @@ namespace MyVpnWin
 
             string file = Path.Combine(Store.Dir, "config.json");
             File.WriteAllText(file, cfg.Json);
+            string cfgErr = XrayProcess.TestConfig(file);
+            if (cfgErr != null)
+            {
+                Store.MarkSmart(NodeTester.KeyOf(link), false, NodeTester.ProfileTag(link));
+                return "Xray این کانفیگ را رد کرد: " + cfgErr;
+            }
             var x = new XrayProcess();
             x.Output += LogXray;
             if (!x.Start(file)) return "اجرای هسته ممکن نشد.";
@@ -447,12 +456,14 @@ namespace MyVpnWin
             var th = new Thread(() =>
             {
                 NodeTester.Cancelled = false;
-                var res = NodeTester.PingAll(copy, 3000, (d, n) => UI(() => lblConfigsStatus.Text = "پینگ " + d + " از " + n));
+                var subset = NodeTester.PickForPing(copy, 600);
+                var res = NodeTester.PingSubset(copy, subset, 3000, (d, n) => UI(() => lblConfigsStatus.Text = "پینگ " + d + " از " + n));
                 UI(() =>
                 {
                     btnPingAll.Enabled = true;
                     RenderConfigs();
-                    lblConfigsStatus.Text = res.Count + " از " + copy.Count + " کانفیگ پورت باز دارند • برای اتصال دوبار کلیک کنید";
+                    lblConfigsStatus.Text = res.Count + " از " + subset.Count + " کانفیگ پورت باز دارند"
+                        + (subset.Count < copy.Count ? " (نمونه‌ای از " + copy.Count + " کانفیگ)" : "") + " • برای اتصال دوبار کلیک کنید";
                 });
             });
             th.IsBackground = true; th.Start();
@@ -578,6 +589,20 @@ namespace MyVpnWin
             exiting = true;
             try { Disconnect(); } catch (Exception) { }
             tray.Visible = false;
+        }
+
+        private void ResetAllData()
+        {
+            if (MessageBox.Show(this, "همه اشتراک‌ها، علاقه‌مندی‌ها، تنظیمات و آمار پاک شود؟", "MyVPN", MessageBoxButtons.YesNo,
+                MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2, MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign) != DialogResult.Yes) return;
+            if (connected) Disconnect();
+            Store.ResetAll();
+            SystemProxy.SetAutoStart(false);
+            links = new List<string>();
+            LoadSettingsToUi();
+            RefreshSubsList();
+            RenderConfigs();
+            AppLog("[تنظیمات] همه داده‌ها پاک شد");
         }
 
         private void ExitApp()

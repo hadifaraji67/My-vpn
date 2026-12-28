@@ -40,43 +40,116 @@ namespace MyVpnWin
         public static string ProfileTag(string link) { return ConfigBuilder.Tags(link).Replace(" • ", "|"); }
 
         // ------------------------------------------------------------ پینگ TCP موازی
+        // ترد اختصاصی (نه ThreadPool) تا با هسته‌های کم و اتصال‌های بلاک‌شونده کند نشود.
         public static long TcpPing(string host, int port, int timeoutMs)
         {
+            var sw = Stopwatch.StartNew();
             try
             {
-                using (var c = new TcpClient())
+                IPAddress ip;
+                if (!IPAddress.TryParse(host, out ip))
                 {
-                    var sw = Stopwatch.StartNew();
-                    var ar = c.BeginConnect(host, port, null, null);
-                    if (!ar.AsyncWaitHandle.WaitOne(timeoutMs)) return -1;
-                    c.EndConnect(ar);
+                    var dns = Dns.BeginGetHostAddresses(host, null, null);
+                    if (!dns.AsyncWaitHandle.WaitOne(timeoutMs)) return -1;
+                    var addrs = Dns.EndGetHostAddresses(dns);
+                    ip = addrs.FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork) ?? addrs.FirstOrDefault();
+                    if (ip == null) return -1;
+                }
+                using (var s = new Socket(ip.AddressFamily, SocketType.Stream, ProtocolType.Tcp))
+                {
+                    var ar = s.BeginConnect(ip, port, null, null);
+                    int left = (int)Math.Max(200, timeoutMs - sw.ElapsedMilliseconds);
+                    if (!ar.AsyncWaitHandle.WaitOne(left)) return -1;
+                    s.EndConnect(ar);
                     return Math.Max(1, sw.ElapsedMilliseconds);
                 }
             }
             catch (Exception) { return -1; }
         }
 
-        /// <summary>پینگ همه کانفیگ‌ها؛ خروجی: اندیس -> میلی‌ثانیه (فقط موفق‌ها).</summary>
+        /// <summary>
+        /// اشتراک‌های بزرگ (هزاران کانفیگ) را کامل پینگ نمی‌کنیم: اول آخرین سالم، علاقه‌مندی‌ها و کانفیگ‌هایی که قبلاً جواب داده‌اند،
+        /// بعد بهترین‌های مرتب‌شده و مقداری نمونه تصادفی از بقیه.
+        /// </summary>
+        public static List<int> PickForPing(List<string> links, int max)
+        {
+            var seen = new HashSet<string>();
+            var uniq = new List<int>();
+            for (int i = 0; i < links.Count; i++) if (seen.Add(KeyOf(links[i]))) uniq.Add(i);
+            if (uniq.Count <= max) return uniq;
+
+            string lastGood = Store.Data.LastGood ?? "";
+            var prio = new List<int>();
+            var rest = new List<int>();
+            var failed = new List<int>();
+            foreach (int i in uniq)
+            {
+                string k = KeyOf(links[i]);
+                if (k == lastGood || Store.IsFavorite(k) || (Store.Ping(k) > 0 && !Store.RecentlyFailed(k))) prio.Add(i);
+                else if (Store.RecentlyFailed(k)) failed.Add(i);
+                else rest.Add(i);
+            }
+            if (prio.Count > max) prio = prio.Take(max).ToList();
+            int slots = max - prio.Count;
+            var pick = new List<int>(prio);
+            var top = rest.Take(slots / 2).ToList();            // بهترین‌های مرتب‌شده (reality / vision اول)
+            pick.AddRange(top);
+            var rnd = new Random();
+            pick.AddRange(rest.Skip(top.Count).OrderBy(x => rnd.Next()).Take(Math.Max(0, slots - top.Count)));
+            if (pick.Count < max) pick.AddRange(failed.Take(max - pick.Count));
+            return pick;
+        }
+
         public static Dictionary<int, long> PingAll(List<string> links, int timeoutMs, Action<int, int> progress)
         {
+            return PingSubset(links, Enumerable.Range(0, links.Count).ToList(), timeoutMs, progress);
+        }
+
+        /// <summary>پینگ تعدادی از کانفیگ‌ها؛ خروجی: اندیس اصلی -> میلی‌ثانیه (فقط موفق‌ها). سقف کل ~۲۰ ثانیه.</summary>
+        public static Dictionary<int, long> PingSubset(List<string> links, List<int> indices, int timeoutMs, Action<int, int> progress)
+        {
             var result = new Dictionary<int, long>();
-            int done = 0;
-            var opts = new ParallelOptions { MaxDegreeOfParallelism = 48 };
-            Parallel.For(0, links.Count, opts, i =>
+            int n = indices.Count, next = -1, done = 0;
+            if (n == 0) return result;
+            const int CapMs = 20000;
+            var clock = Stopwatch.StartNew();
+            int workers = Math.Min(64, n);
+            var threads = new List<Thread>();
+            for (int w = 0; w < workers; w++)
             {
-                string host; int port;
-                if (!Cancelled && ConfigBuilder.TryAddressPort(links[i], out host, out port))
+                var t = new Thread(() =>
                 {
-                    long ms = TcpPing(host, port, timeoutMs);
-                    if (ms > 0) lock (result) { result[i] = ms; }
-                }
-                int d = Interlocked.Increment(ref done);
-                if (progress != null && (d % 8 == 0 || d == links.Count)) progress(d, links.Count);
-            });
+                    while (!Cancelled && clock.ElapsedMilliseconds < CapMs)
+                    {
+                        int pos = Interlocked.Increment(ref next);
+                        if (pos >= n) break;
+                        int i = indices[pos];
+                        string host; int port;
+                        if (ConfigBuilder.TryAddressPort(links[i], out host, out port))
+                        {
+                            long ms = TcpPing(host, port, timeoutMs);
+                            if (ms > 0) lock (result) { result[i] = ms; }
+                        }
+                        int d = Interlocked.Increment(ref done);
+                        if (progress != null && (d % 4 == 0 || d == n)) progress(d, n);
+                    }
+                });
+                t.IsBackground = true;
+                t.Start();
+                threads.Add(t);
+            }
+            foreach (var t in threads)
+            {
+                int left = (int)Math.Max(100, CapMs + timeoutMs + 1000 - clock.ElapsedMilliseconds);
+                t.Join(left);
+            }
             var byKey = new Dictionary<string, long>();
-            foreach (var kv in result) byKey[KeyOf(links[kv.Key])] = kv.Value;
+            Dictionary<int, long> snapshot;
+            lock (result) { snapshot = new Dictionary<int, long>(result); }
+            foreach (var kv in snapshot) byKey[KeyOf(links[kv.Key])] = kv.Value;
             Store.SavePings(byKey);
-            return result;
+            if (progress != null) progress(n, n);
+            return snapshot;
         }
 
         // ------------------------------------------------------------ تست واقعی از طریق پروکسی HTTP محلی
@@ -108,7 +181,15 @@ namespace MyVpnWin
 
         // آدرس‌های تست؛ فقط برای آزمایش خودکار با متغیر محیطی قابل تغییرند
         private static string TestUrl { get { return Environment.GetEnvironmentVariable("MYVPN_TEST_URL") ?? "https://api.ipify.org"; } }
-        private static string SpeedUrl { get { return Environment.GetEnvironmentVariable("MYVPN_SPEED_URL") ?? "https://speed.cloudflare.com/__down?bytes=500000"; } }
+        private static string[] SpeedUrls
+        {
+            get
+            {
+                var o = Environment.GetEnvironmentVariable("MYVPN_SPEED_URL");
+                if (!string.IsNullOrEmpty(o)) return new[] { o };
+                return new[] { "https://speed.cloudflare.com/__down?bytes=500000", "https://speed.hetzner.de/1MB.bin" };
+            }
+        }
 
         private sealed class Probe { public bool Ok; public string Ip = ""; public int SpeedKbps; public string Error = ""; }
 
@@ -144,12 +225,15 @@ namespace MyVpnWin
                 probe.Ip = HttpGetViaProxy(TestUrl, port, 6000, false, out b, out sec);
                 if (probe.Ip.Length == 0) { probe.Error = "پاسخ خالی"; return probe; }
                 probe.Ok = true;
-                try
+                foreach (var su in SpeedUrls)
                 {
-                    HttpGetViaProxy(SpeedUrl, port, 8000, true, out b, out sec);
-                    if (b > 50000 && sec > 0) probe.SpeedKbps = (int)((b * 8 / 1000.0) / sec);
+                    try
+                    {
+                        HttpGetViaProxy(su, port, 8000, true, out b, out sec);
+                        if (b > 50000 && sec > 0) { probe.SpeedKbps = (int)((b * 8 / 1000.0) / sec); break; }
+                    }
+                    catch (Exception) { }
                 }
-                catch (Exception) { }
             }
             catch (Exception e) { probe.Error = e.Message.Split('\n')[0]; }
             finally
@@ -165,10 +249,12 @@ namespace MyVpnWin
         {
             Cancelled = false;
             progress(3, "پینگ " + links.Count + " کانفیگ...");
-            var pings = PingAll(links, 2500, null);
+            var subset = PickForPing(links, 400);
+            if (subset.Count < links.Count) log("[هوشمند] از " + links.Count + " کانفیگ، " + subset.Count + " مورد برای پینگ انتخاب شد");
+            var pings = PingSubset(links, subset, 2500, (d, total) => progress(3 + 11 * d / Math.Max(1, total), "پینگ " + d + " از " + total));
             progress(14, "پینگ کامل شد");
             if (Cancelled) return null;
-            log("[هوشمند] " + pings.Count + " از " + links.Count + " کانفیگ پورت باز دارند");
+            log("[هوشمند] " + pings.Count + " از " + subset.Count + " کانفیگ پورت باز دارند");
             if (pings.Count == 0) return null;
 
             string lastGood = Store.Data.LastGood ?? "";
@@ -198,13 +284,15 @@ namespace MyVpnWin
                     int bi = b;
                     tasks[b] = Task.Factory.StartNew(() => { results[bi] = TestOne(links[batch[bi]], baseOpts, log); }, TaskCreationOptions.LongRunning);
                 }
-                Task.WaitAll(tasks);
+                // سقف زمانی برای هر دسته؛ اگر چیزی گیر کرد جستجو نایستد
+                Task.WaitAll(tasks, 45000);
                 tested += batch.Count;
                 progress(14 + 66 * tested / queue.Count, "تست کانفیگ " + tested + " از " + queue.Count);
                 for (int b = 0; b < batch.Count; b++)
                 {
                     string link = links[batch[b]];
                     var pr = results[b];
+                    if (pr == null) { Store.MarkSmart(KeyOf(link), false, ProfileTag(link)); log("[هوشمند] تست زمان‌بر شد: " + KeyOf(link)); continue; }
                     string key = KeyOf(link);
                     Store.MarkSmart(key, pr != null && pr.Ok, ProfileTag(link));
                     if (pr == null || !pr.Ok)
@@ -230,15 +318,22 @@ namespace MyVpnWin
 
         private static string Trunc(string s) { s = s.Replace("\r", " ").Replace("\n", " "); return s.Length > 110 ? s.Substring(0, 110) : s; }
 
-        /// <summary>سلامت اتصال فعلی از طریق پروکسی HTTP محلی.</summary>
+        /// <summary>سلامت اتصال فعلی از طریق پروکسی HTTP محلی (با دو آدرس تا یک سایت خاص تصمیم را خراب نکند).</summary>
         public static bool HealthCheck(int httpPort)
         {
-            try
+            var env = Environment.GetEnvironmentVariable("MYVPN_TEST_URL");
+            string[] urls = string.IsNullOrEmpty(env) ? new[] { "https://api.ipify.org", "https://www.gstatic.com/generate_204" } : new[] { env };
+            foreach (var u in urls)
             {
-                long b; double sec;
-                return HttpGetViaProxy(TestUrl, httpPort, 8000, false, out b, out sec).Length > 0;
+                try
+                {
+                    long b; double sec;
+                    string body = HttpGetViaProxy(u, httpPort, 8000, false, out b, out sec);
+                    if (body.Length > 0 || u.EndsWith("generate_204")) return true;
+                }
+                catch (Exception) { }
             }
-            catch (Exception) { return false; }
+            return false;
         }
     }
 }

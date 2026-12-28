@@ -307,6 +307,17 @@ namespace MyVpnWin
                 AutoSize = false, Width = 380, Height = 80, Font = fSmall, ForeColor = Muted, Margin = new Padding(3, 16, 3, 3)
             };
             flow.Controls.Add(note);
+
+            var dataLbl = new Label
+            {
+                Text = "پوشه داده‌ها" + (Store.Portable ? " (حالت قابل‌حمل)" : "") + ":\n" + Store.Dir,
+                AutoSize = false, Width = 390, Height = 52, Font = fSmall, ForeColor = Muted, Margin = new Padding(3, 10, 3, 3), RightToLeft = RightToLeft.No
+            };
+            flow.Controls.Add(dataLbl);
+            var rowData = new FlowLayoutPanel { AutoSize = true, BackColor = Bg, WrapContents = false };
+            rowData.Controls.Add(Btn("باز کردن پوشه داده‌ها", (s2, e2) => { try { System.Diagnostics.Process.Start("explorer.exe", "\"" + Store.Dir + "\""); } catch (Exception) { } }, false));
+            rowData.Controls.Add(Btn("پاک کردن همه داده‌ها", (s2, e2) => ResetAllData(), false));
+            flow.Controls.Add(rowData);
             page.Controls.Add(flow);
             return page;
         }

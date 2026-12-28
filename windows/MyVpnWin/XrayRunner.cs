@@ -76,6 +76,45 @@ namespace MyVpnWin
         public bool Running { get { try { return proc != null && !proc.HasExited; } catch (Exception) { return false; } } }
         public int ExitCode { get { try { return proc != null && proc.HasExited ? proc.ExitCode : 0; } catch (Exception) { return 0; } } }
 
+        /// <summary>کانفیگ را با خود Xray (run -test) بررسی می‌کند. خروجی: null یعنی سالم، وگرنه متن خطا.</summary>
+        public static string TestConfig(string configPath)
+        {
+            try
+            {
+                var psi = new ProcessStartInfo(ExePath, "run -test -c \"" + configPath + "\"");
+                psi.WorkingDirectory = CoreDir;
+                psi.UseShellExecute = false;
+                psi.CreateNoWindow = true;
+                psi.RedirectStandardOutput = true;
+                psi.RedirectStandardError = true;
+                psi.EnvironmentVariables["XRAY_LOCATION_ASSET"] = CoreDir;
+                var sb = new StringBuilder();
+                DataReceivedEventHandler h = (s, e) => { if (e.Data != null) lock (sb) { sb.AppendLine(e.Data); } };
+                using (var p = new Process { StartInfo = psi })
+                {
+                    p.OutputDataReceived += h; p.ErrorDataReceived += h;
+                    p.Start();
+                    p.BeginOutputReadLine(); p.BeginErrorReadLine();
+                    if (!p.WaitForExit(10000)) { try { p.Kill(); } catch (Exception) { } return "بررسی کانفیگ زمان‌بر شد"; }
+                    p.WaitForExit();
+                }
+                string text; lock (sb) { text = sb.ToString(); }
+                if (text.Contains("Configuration OK")) return null;
+                string best = null;
+                foreach (var raw in text.Split('\n'))
+                {
+                    var l = raw.Trim();
+                    if (l.Length == 0) continue;
+                    if (l.IndexOf("ailed", StringComparison.Ordinal) >= 0 || l.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0) best = l;
+                }
+                if (best == null) best = text.Trim();
+                int gt = best.LastIndexOf("> ", StringComparison.Ordinal);   // آخرین علت در زنجیره خطا
+                if (gt >= 0 && gt + 2 < best.Length) best = best.Substring(gt + 2);
+                return best.Length > 230 ? best.Substring(0, 230) : best;
+            }
+            catch (Exception e) { return e.Message; }
+        }
+
         public bool Start(string configPath)
         {
             Stop();

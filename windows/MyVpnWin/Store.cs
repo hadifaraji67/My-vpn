@@ -61,14 +61,40 @@ namespace MyVpnWin
         private static readonly object Gate = new object();
         public static AppData Data = new AppData();
 
+        // اگر فایل portable.txt کنار MyVPN.exe باشد، داده‌ها در پوشه data کنار برنامه ذخیره می‌شوند (نسخه قابل‌حمل)
+        public static bool Portable
+        {
+            get { return File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "portable.txt")); }
+        }
+
         public static string Dir
         {
             get
             {
-                var d = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MyVPN");
+                string d = Portable
+                    ? Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "data")
+                    : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MyVPN");
                 Directory.CreateDirectory(d);
                 return d;
             }
+        }
+
+        /// <summary>همه تنظیمات، اشتراک‌ها، کش و آمار را پاک می‌کند.</summary>
+        public static void ResetAll()
+        {
+            lock (Gate)
+            {
+                try
+                {
+                    var dir = Dir;
+                    foreach (var f in Directory.GetFiles(dir)) { try { File.Delete(f); } catch (Exception) { } }
+                    var cache = Path.Combine(dir, "cache");
+                    if (Directory.Exists(cache)) { try { Directory.Delete(cache, true); } catch (Exception) { } }
+                }
+                catch (Exception) { }
+                Data = new AppData();
+            }
+            Save();
         }
 
         private static string FilePath { get { return Path.Combine(Dir, "settings.json"); } }

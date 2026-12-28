@@ -27,13 +27,17 @@ namespace MyVpnWin
             return Path.Combine(dir, Math.Abs(url.GetHashCode()).ToString("x") + ".txt");
         }
 
+        public static event Action<string> Log;
+        private static void L(string m) { var h = Log; if (h != null) h(m); }
+
         public static string HttpGetText(string url, bool useSystemProxy)
         {
             var req = (HttpWebRequest)WebRequest.Create(url);
             req.UserAgent = "v2rayN/6.0 MyVPN-Windows";
-            req.Timeout = 20000;
-            req.ReadWriteTimeout = 20000;
+            req.Timeout = 12000;
+            req.ReadWriteTimeout = 12000;
             req.AllowAutoRedirect = true;
+            // Proxy = null یعنی بدون تشخیص خودکار پروکسی (WPAD) که در ویندوز گاهی ده‌ها ثانیه معطل می‌کند
             if (!useSystemProxy) req.Proxy = null;
             using (var resp = (HttpWebResponse)req.GetResponse())
             using (var sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
@@ -42,10 +46,18 @@ namespace MyVpnWin
 
         public static List<string> FetchUrl(string url)
         {
+            string host = url;
+            try { host = new Uri(url).Host; } catch (Exception) { }
             string text;
-            try { text = HttpGetText(url, true); }
-            catch (Exception) { text = HttpGetText(url, false); }
+            L("[اشتراک] دریافت از " + host + " ...");
+            try { text = HttpGetText(url, false); }
+            catch (Exception e1)
+            {
+                L("[اشتراک] دریافت مستقیم ناموفق (" + e1.Message + ")؛ تلاش با پروکسی سیستم");
+                text = HttpGetText(url, true);
+            }
             var links = ConfigBuilder.ExtractLinks(text);
+            L("[اشتراک] " + host + ": " + links.Count + " کانفیگ");
             if (links.Count > 0) File.WriteAllLines(CacheFile(url), links.ToArray(), Encoding.UTF8);
             return links;
         }
